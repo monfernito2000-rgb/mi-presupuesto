@@ -1,17 +1,26 @@
 // Pestaña 3: sueldo, otros ingresos, gastos fijos, cuenta final y ajustes.
 import {
   formatMoney, formatAmountInput, monthly, netSalary, monthIncome, monthFixed, leftAfterFixed, monthBudget, parseAmount,
+  receivedFor, monthName,
 } from '../calc.js';
 import { newId } from '../store.js';
 import { esc, icons, openSheet, openConfirm, textField, amountField, readAmount } from '../ui.js';
 
 let settingsOpen = false;
+let focusPayNext = false;
+
+/** La próxima vez que se dibuje la pestaña, pone el cursor en el pago del mes. */
+export function focusPay() {
+  focusPayNext = true;
+}
 
 const freqText = (i) => (i.freq === 'weekly' ? `${formatMoney(i.amount)}/sem · ≈ ${formatMoney(monthly(i))}/mes` : `${formatMoney(i.amount)}/mes`);
 
 export function render(root, ctx) {
   const s = ctx.state;
   const net = netSalary(s.salaryLines);
+  const received = receivedFor(s);
+  const mName = monthName(s.month);
 
   const itemRow = (kind, i) => `
     <li class="row-item ${i.active ? '' : 'inactive'}">
@@ -23,9 +32,17 @@ export function render(root, ctx) {
     </li>`;
 
   root.innerHTML = `
+    <section class="card pay-card" aria-labelledby="pay-title">
+      <h2 id="pay-title">Pago de ${esc(mName)}</h2>
+      <label class="field" for="received"><span>¿Cuánto te llegó este mes?</span>
+        <span class="money-input"><input id="received" type="text" inputmode="decimal" autocomplete="off" value="${esc(received == null ? '' : formatAmountInput(received))}" placeholder="${esc(formatAmountInput(net))}" aria-describedby="received-note"><span aria-hidden="true">€</span></span>
+      </label>
+      <p id="received-note" class="muted small" role="status"></p>
+    </section>
+
     <section class="card" aria-labelledby="sal-title">
-      <div class="card-head"><h2 id="sal-title">Sueldo</h2><button type="button" class="link" data-add="salary">${icons.plus}Agregar</button></div>
-      <p class="muted small">Las líneas de tu fiche de paie: remuneración (+), cotizaciones e impuesto (−).</p>
+      <div class="card-head"><h2 id="sal-title">Sueldo habitual</h2><button type="button" class="link" data-add="salary">${icons.plus}Agregar</button></div>
+      <p class="muted small">Las líneas de tu fiche de paie: remuneración (+), cotizaciones e impuesto (−). Se usa cuando no anotas el pago del mes.</p>
       ${s.salaryLines.length ? `<ul class="rows">${s.salaryLines.map((l) => `
         <li class="row-item">
           <button type="button" class="row-main row-tap" data-edit="salary:${esc(l.id)}" aria-label="Editar ${esc(l.name)}">
@@ -51,9 +68,9 @@ export function render(root, ctx) {
     <section class="card receipt" aria-labelledby="acc-title">
       <h2 id="acc-title">Cuenta final</h2>
       <dl>
-        <div><dt>Ingresos del mes</dt><dd>${formatMoney(monthIncome(s))}</dd></div>
+        <div><dt>Ingresos del mes</dt><dd id="income-out">${formatMoney(monthIncome(s))}</dd></div>
         <div><dt>− Gastos fijos</dt><dd>${formatMoney(monthFixed(s))}</dd></div>
-        <div class="sum"><dt>= Te queda para el mes</dt><dd>${formatMoney(leftAfterFixed(s))}</dd></div>
+        <div class="sum"><dt>= Te queda para el mes</dt><dd id="left-out">${formatMoney(leftAfterFixed(s))}</dd></div>
         <div class="saving"><dt><label for="savings">− Quiero ahorrar</label></dt>
           <dd><span class="money-input compact"><input id="savings" type="text" inputmode="decimal" autocomplete="off" value="${esc(formatAmountInput(s.savingsGoal))}" aria-describedby="savings-warn"><span aria-hidden="true">€</span></span></dd></div>
         <div class="sum big"><dt>= Presupuesto del mes</dt><dd id="budget-out">${formatMoney(monthBudget(s))}</dd></div>
@@ -83,9 +100,56 @@ export function render(root, ctx) {
       <button type="button" class="btn danger-outline block" data-act="wipe">Borrar todos los datos</button>
     </details>`;
 
-  // Ahorro: se recalcula al instante mientras escribo.
+  // Ahorro y pago del mes: se recalculan al instante mientras escribo.
   const savings = root.querySelector('#savings');
   const warn = root.querySelector('#savings-warn');
+  const refreshTotals = () => {
+    root.querySelector('#income-out').textContent = formatMoney(monthIncome(ctx.state));
+    root.querySelector('#left-out').textContent = formatMoney(leftAfterFixed(ctx.state));
+    root.querySelector('#budget-out').textContent = formatMoney(monthBudget(ctx.state));
+    showWarn();
+  };
+  const receivedInput = root.querySelector('#received');
+  const receivedNote = root.querySelector('#received-note');
+  const showReceivedNote = () => {
+    const r = receivedFor(ctx.state);
+    const n = netSalary(ctx.state.salaryLines);
+    if (r == null) {
+      receivedNote.textContent = ctx.state.salaryLines.length
+        ? `Si lo dejas vacío, uso tu sueldo habitual (${formatMoney(n)}).`
+        : 'Escribe lo que recibiste o agrega tu sueldo habitual más abajo.';
+    } else if (ctx.state.salaryLines.length && r !== n) {
+      const d = r - n;
+      receivedNote.textContent = `${formatMoney(Math.abs(d))} ${d < 0 ? 'menos' : 'más'} que tu sueldo habitual.`;
+    } else {
+      receivedNote.textContent = '';
+    }
+  };
+  showReceivedNote();
+  if (focusPayNext) {
+    focusPayNext = false;
+    receivedInput.focus();
+  }
+  receivedInput.addEventListener('input', () => {
+    const txt = receivedInput.value.trim();
+    const v = txt === '' ? null : parseAmount(txt);
+    receivedInput.setAttribute('aria-invalid', txt !== '' && v == null ? 'true' : 'false');
+    if (txt !== '' && v == null) return;
+    const month = ctx.state.month;
+    ctx.quietUpdate((st) => {
+      st.received = { ...(st.received || {}) };
+      if (v == null) delete st.received[month];
+      else st.received[month] = v;
+    });
+    refreshTotals();
+    showReceivedNote();
+  });
+  receivedInput.addEventListener('change', () => {
+    const r = receivedFor(ctx.state);
+    receivedInput.value = r == null ? '' : formatAmountInput(r);
+    receivedInput.removeAttribute('aria-invalid');
+  });
+
   const showWarn = () => {
     const left = leftAfterFixed(ctx.state);
     warn.textContent = ctx.state.savingsGoal > left

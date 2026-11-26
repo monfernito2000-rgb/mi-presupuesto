@@ -1,10 +1,11 @@
 // Pestaña 1: cuánto queda y registrar compras.
 import {
   formatMoney, monthSummary, monthLabel, monthName, firstDay, monthOf, dayLabel, categoryName,
-  updateQuickAdds, visibleQuickAdds, parseAmount, formatAmountInput,
+  updateQuickAdds, visibleQuickAdds, parseAmount, formatAmountInput, receivedFor,
 } from '../calc.js';
 import { newId } from '../store.js';
 import { esc, icons } from '../ui.js';
+import { focusPay } from './sueldo.js';
 
 // Lo que estoy escribiendo en el formulario sobrevive a un nuevo dibujado (por ejemplo al tocar Deshacer).
 const draft = { name: '', amount: '', date: null };
@@ -60,9 +61,12 @@ export function render(root, ctx) {
       </div>
       <p class="progress-text"><strong>${formatMoney(sum.spent, { symbol: false })}</strong> de ${formatMoney(sum.budget)}</p>
       ${sub ? `<p class="muted pace ${sum.pace != null && sum.pace < 0 ? 'bad' : ''}">${esc(sub)}</p>` : ''}
+      ${!sum.ended && s.salaryLines.length && receivedFor(s) == null ? `
+        <p class="pay-hint small">Calculado con tu sueldo habitual.
+          <button type="button" class="link" data-act="go-pay">Anotar el pago de ${esc(monthName(s.month))}</button></p>` : ''}
     </section>
 
-    ${sum.budget <= 0 && !s.salaryLines.length ? `
+    ${sum.budget <= 0 && !s.salaryLines.length && receivedFor(s) == null ? `
       <section class="card notice-card">
         <h2>Primero, tu sueldo</h2>
         <p>Carga tu sueldo y tus gastos fijos para saber cuánto puedes gastar este mes.</p>
@@ -201,6 +205,10 @@ export function render(root, ctx) {
     ctx.render();
   });
   root.querySelector('[data-act=go-sueldo]')?.addEventListener('click', () => ctx.navigate('sueldo'));
+  root.querySelector('[data-act=go-pay]')?.addEventListener('click', () => {
+    focusPay();
+    ctx.navigate('sueldo');
+  });
   root.querySelector('[data-act=go-reset]')?.addEventListener('click', () => ctx.navigate('compras', 'reset'));
 }
 

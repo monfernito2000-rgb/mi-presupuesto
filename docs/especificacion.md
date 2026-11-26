@@ -53,8 +53,9 @@ tests/calc.test.js # se corre con: node --test
 
 ```js
 {
-  version: 1,
+  version: 2,
   month: "2026-12",                  // mes abierto, "YYYY-MM"
+  received: { "2026-12": 190000 },   // v2: pago que llegó cada mes (centavos); si falta, se usa el sueldo neto
   savingsGoal: 75000,                // centavos
   salaryLines: [                     // desglose del sueldo
     { id, name, amount, sign: 1 | -1, note }
@@ -86,7 +87,8 @@ Cálculos (todos en `calc.js`, como funciones puras):
 
 - Mensualizar un ítem: si `freq` es `"weekly"`, `round(amount × 52 / 12)`; si no, `amount`.
 - **Sueldo neto** = suma de `sign × amount` de `salaryLines`.
-- **Ingresos del mes** = sueldo neto + ingresos activos mensualizados.
+- **Sueldo del mes** = `received[mes]` si lo anoté; si no, el sueldo neto.
+- **Ingresos del mes** = sueldo del mes + ingresos activos mensualizados.
 - **Fijos del mes** = gastos fijos activos mensualizados.
 - **Te queda para el mes** = ingresos del mes − fijos del mes.
 - **Presupuesto del mes** = te queda para el mes − `savingsGoal`.
@@ -172,6 +174,8 @@ Qué hace **Reiniciar mes**:
 ## 7. Pestaña 3: Sueldo y fijos
 
 Secciones en este orden. Todo es editable:
+
+0. **Pago del mes** (agregado después): "¿Cuánto te llegó este mes?". Mis pagos son irregulares: lo que escribo reemplaza al sueldo neto solo en el mes abierto y se recalcula todo al instante. Vacío = sueldo habitual. En Disponible, si no lo anoté, aparece "Calculado con tu sueldo habitual · Anotar el pago de …".
 
 - Tocar una fila permite editar su nombre, monto y frecuencia.
 - "+ Agregar" crea una fila nueva.

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   monthly, netSalary, monthIncome, monthFixed, leftAfterFixed, monthBudget, weekOfDay, weekRange,
   closeMonth, parseAmount, formatMoney, monthSummary, todayStr, updateQuickAdds, visibleQuickAdds,
-  daysInMonth, weekTotals,
+  daysInMonth, weekTotals, salaryForMonth, receivedFor,
 } from '../js/calc.js';
 import { normalize } from '../js/store.js';
 
@@ -184,4 +184,38 @@ test('importar: valida, completa el mes y mueve compras sin categoría a Otros',
   assert.throws(() => normalize([]), /formato/);
   assert.throws(() => normalize({ purchases: [{ name: 'x', amount: 1.5, date: '2026-11-03' }] }), /compras/);
   assert.throws(() => normalize({ version: 99 }), /más nueva/);
+});
+
+test('pago del mes: reemplaza al sueldo habitual solo en ese mes', () => {
+  const s = sample(); // sueldo habitual 1 820,00 €, presupuesto 596,67 €
+  assert.equal(salaryForMonth(s), 182000);
+  s.received = { '2026-12': 150000 };
+  assert.equal(receivedFor(s), 150000);
+  assert.equal(salaryForMonth(s), 150000);
+  assert.equal(monthIncome(s), 150000);
+  assert.equal(monthBudget(s), 150000 - 62333 - 60000);
+  s.incomes[0].active = true;
+  assert.equal(monthIncome(s), 155000); // los otros ingresos se siguen sumando
+  assert.equal(salaryForMonth(s, '2027-01'), 182000); // otro mes sin pago anotado usa el habitual
+  s.received = { '2026-12': 0 };
+  assert.equal(salaryForMonth(s), 0); // un pago de 0 € cuenta como anotado
+});
+
+test('cierre de mes guarda lo que quedaba con el pago anotado', () => {
+  const s = sample();
+  s.received = { '2026-12': 150000 };
+  const out = closeMonth(s, '2026-12-31');
+  assert.equal(out.history[0].leftAfterFixed, 150000 - 62333);
+  assert.equal(out.history[0].budget, 150000 - 62333 - 60000);
+  assert.equal(salaryForMonth(out), 182000); // enero vuelve al habitual hasta que anote el pago
+});
+
+test('migración de datos v1 a v2 y validación del pago', () => {
+  const v1 = { version: 1, month: '2026-11', salaryLines: [{ name: 'x', amount: 100, sign: 1 }] };
+  const st = normalize(v1, '2026-11-26');
+  assert.equal(st.version, 2);
+  assert.deepEqual(st.received, {});
+  assert.deepEqual(normalize({ version: 2, received: { '2026-11': 1234 } }).received, { '2026-11': 1234 });
+  assert.throws(() => normalize({ version: 2, received: { '2026-11': 12.5 } }), /pago/);
+  assert.throws(() => normalize({ version: 2, received: { noviembre: 100 } }), /pago/);
 });

@@ -68,8 +68,19 @@ export function netSalary(lines = []) {
 
 const sumActiveMonthly = (items = []) => items.filter((i) => i.active !== false).reduce((s, i) => s + monthly(i), 0);
 
+/** Pago anotado para el mes, o null si no se anotó. */
+export function receivedFor(state, month = state.month) {
+  const r = state.received?.[month];
+  return Number.isInteger(r) ? r : null;
+}
+
+/** Sueldo del mes: lo que anoté que recibí ese mes o, si no lo anoté, el sueldo neto habitual. */
+export function salaryForMonth(state, month = state.month) {
+  return receivedFor(state, month) ?? netSalary(state.salaryLines);
+}
+
 export function monthIncome(state) {
-  return netSalary(state.salaryLines) + sumActiveMonthly(state.incomes);
+  return salaryForMonth(state) + sumActiveMonthly(state.incomes);
 }
 
 export function monthFixed(state) {

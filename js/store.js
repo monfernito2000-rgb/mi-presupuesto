@@ -2,7 +2,7 @@
 import { todayStr, monthOf } from './calc.js';
 
 export const STORAGE_KEY = 'mi-presupuesto:v1';
-export const CURRENT_VERSION = 1;
+export const CURRENT_VERSION = 2;
 
 export const DEFAULT_CATEGORIES = [
   'Supermercado', 'Comedor', 'Cafés y snacks', 'Salidas y ocio', 'Hogar y limpieza',
@@ -26,6 +26,7 @@ export function emptyState(today = todayStr()) {
     month: monthOf(today),
     savingsGoal: 0,
     salaryLines: [],
+    received: {},
     incomes: [],
     fixed: [],
     categories: defaultCategories(),
@@ -37,7 +38,8 @@ export function emptyState(today = todayStr()) {
 
 // Una función por versión: migrations[n] convierte datos de la versión n a la n + 1.
 const migrations = {
-  // 1: (d) => ({ ...d, version: 2, nuevoCampo: ... }),
+  // v2: pago recibido por mes ({ "2026-11": 190000 }), para sueldos irregulares.
+  1: (d) => ({ ...d, version: 2, received: {} }),
 };
 
 export function migrate(data) {
@@ -75,6 +77,14 @@ export function normalize(raw, today = todayStr()) {
     if (typeof i?.name !== 'string' || !isInt(i.amount)) fail(what);
     return { id: i.id || newId(), name: i.name, amount: i.amount, freq: i.freq === 'weekly' ? 'weekly' : 'monthly', active: i.active !== false, note: i.note || '' };
   };
+  const received = {};
+  if (d.received != null) {
+    if (typeof d.received !== 'object' || Array.isArray(d.received)) fail('el pago del mes');
+    for (const [m, v] of Object.entries(d.received)) {
+      if (!isMonth(m) || !isInt(v) || v < 0) fail('el pago del mes');
+      received[m] = v;
+    }
+  }
   const incomes = arr('incomes').map(item('otros ingresos'));
   const fixed = arr('fixed').map(item('gastos fijos'));
   let categories = arr('categories').map((c) => {
@@ -111,7 +121,7 @@ export function normalize(raw, today = todayStr()) {
     version: CURRENT_VERSION,
     month: isMonth(d.month) ? d.month : monthOf(today),
     savingsGoal: isInt(d.savingsGoal) ? d.savingsGoal : 0,
-    salaryLines, incomes, fixed, categories, purchases, quickAdds, history,
+    salaryLines, received, incomes, fixed, categories, purchases, quickAdds, history,
     ...(ids.has(d.lastCategoryId) ? { lastCategoryId: d.lastCategoryId } : {}),
   };
 }

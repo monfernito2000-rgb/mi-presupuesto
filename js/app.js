@@ -129,7 +129,7 @@ function tryImport(text) {
   const apply = () => {
     closeLayer();
     ctx.replace(data, { message: 'Respaldo importado' });
-    ctx.navigate(data.salaryLines.length ? 'disponible' : 'sueldo');
+    ctx.navigate(data.salaryLines.length || Object.keys(data.received).length ? 'disponible' : 'sueldo');
   };
   if (!state) {
     apply();
