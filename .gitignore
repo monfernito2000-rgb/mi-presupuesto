@@ -1,0 +1,8 @@
+# Datos personales: nunca al repo
+datos-iniciales.json
+tests/privado.test.js
+presupuesto-respaldo-*.json
+
+node_modules/
+.DS_Store
+__pycache__/

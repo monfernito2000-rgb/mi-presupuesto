@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Mi presupuesto</title>
+  <meta name="description" content="Cuánto me queda para gastar este mes.">
+  <meta name="theme-color" content="#0A7480" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0D191A" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./js/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Ir al contenido</a>
+  <div class="update" id="update" role="status" hidden></div>
+  <main id="main" tabindex="-1"></main>
+  <nav class="tabbar" id="tabbar" aria-label="Pestañas" hidden></nav>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <div class="layer" id="layer" hidden></div>
+  <p class="sr-only" id="sr-live" aria-live="polite"></p>
+  <noscript><p style="padding:16px">Esta app necesita JavaScript.</p></noscript>
+</body>
+</html>
