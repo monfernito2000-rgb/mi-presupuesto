@@ -1,5 +1,5 @@
 // Piezas de interfaz compartidas: escape de HTML, íconos, avisos, hojas y confirmaciones.
-import { parseAmount, formatAmountInput } from './calc.js';
+import { parseAmount, formatAmountInput, currencySymbol } from './calc.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -139,7 +139,7 @@ export function openConfirm({ title, text, buttons, extra = '' }) {
 export function amountField({ name = 'amount', label = 'Monto', value = null, required = true, id }) {
   const fid = id || 'f-' + name + '-' + Math.random().toString(36).slice(2, 7);
   return `<label class="field" for="${fid}"><span>${esc(label)}</span>
-    <span class="money-input"><input id="${fid}" name="${name}" type="text" inputmode="decimal" autocomplete="off" ${required ? 'required' : ''} value="${esc(formatAmountInput(value))}" placeholder="0,00"><span aria-hidden="true">€</span></span></label>`;
+    <span class="money-input"><input id="${fid}" name="${name}" type="text" inputmode="decimal" autocomplete="off" ${required ? 'required' : ''} value="${esc(formatAmountInput(value))}" placeholder="0,00"><span aria-hidden="true">${esc(currencySymbol())}</span></span></label>`;
 }
 
 export function textField({ name, label, value = '', maxlength = 60, required = true, list, autofocus = false, placeholder = '' }) {

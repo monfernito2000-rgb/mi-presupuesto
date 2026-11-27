@@ -1,6 +1,6 @@
 // Service worker: precarga la app y responde desde la caché (funciona sin conexión).
 // Sube CACHE_VERSION en cada cambio publicado para que el teléfono reciba la versión nueva.
-const CACHE_VERSION = 2;
+const CACHE_VERSION = 3;
 const CACHE = `mi-presupuesto-v${CACHE_VERSION}`;
 
 const FILES = [

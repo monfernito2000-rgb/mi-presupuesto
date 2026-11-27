@@ -1,5 +1,5 @@
 // Arranque, estado global, navegación entre pestañas y render.
-import { todayStr, monthLabel } from './calc.js';
+import { todayStr, monthLabel, setCurrency } from './calc.js';
 import * as store from './store.js';
 import { toast, openConfirm, closeLayer, downloadText, esc, icons } from './ui.js';
 import * as disponible from './views/disponible.js';
@@ -176,6 +176,7 @@ function renderTabbar(active) {
 
 export function render() {
   if (!state) return renderWelcome();
+  setCurrency(state.currency);
   const tab = currentTab();
   const y = window.scrollY;
   renderTabbar(tab);

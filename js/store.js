@@ -1,8 +1,8 @@
 // Estado, guardado en localStorage, migraciones e importar/exportar.
-import { todayStr, monthOf } from './calc.js';
+import { todayStr, monthOf, CURRENCIES } from './calc.js';
 
 export const STORAGE_KEY = 'mi-presupuesto:v1';
-export const CURRENT_VERSION = 2;
+export const CURRENT_VERSION = 3;
 
 export const DEFAULT_CATEGORIES = [
   'Supermercado', 'Comedor', 'Cafés y snacks', 'Salidas y ocio', 'Hogar y limpieza',
@@ -25,6 +25,7 @@ export function emptyState(today = todayStr()) {
     version: CURRENT_VERSION,
     month: monthOf(today),
     savingsGoal: 0,
+    currency: 'EUR',
     salaryLines: [],
     received: {},
     incomes: [],
@@ -40,6 +41,8 @@ export function emptyState(today = todayStr()) {
 const migrations = {
   // v2: pago recibido por mes ({ "2026-11": 190000 }), para sueldos irregulares.
   1: (d) => ({ ...d, version: 2, received: {} }),
+  // v3: moneda para mostrar los montos ("EUR", "CLP" o "USD"). Solo cambia el símbolo.
+  2: (d) => ({ ...d, version: 3, currency: 'EUR' }),
 };
 
 export function migrate(data) {
@@ -121,6 +124,7 @@ export function normalize(raw, today = todayStr()) {
     version: CURRENT_VERSION,
     month: isMonth(d.month) ? d.month : monthOf(today),
     savingsGoal: isInt(d.savingsGoal) ? d.savingsGoal : 0,
+    currency: CURRENCIES[d.currency] ? d.currency : 'EUR',
     salaryLines, received, incomes, fixed, categories, purchases, quickAdds, history,
     ...(ids.has(d.lastCategoryId) ? { lastCategoryId: d.lastCategoryId } : {}),
   };

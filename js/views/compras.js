@@ -2,7 +2,7 @@
 import {
   formatMoney, monthLabel, monthName, monthOf, dayOf, weekOfDay, weekLabel, weekTotals, purchasesInMonth,
   sumAmounts, totalsByCategory, categoryName, dayLabel, closeMonth, monthRecord, averageWeeks, realSavings,
-  parseAmount, firstDay, formatAmountInput, nextMonth,
+  parseAmount, firstDay, formatAmountInput, nextMonth, currencySymbol,
 } from '../calc.js';
 import { esc, icons, openSheet, openConfirm, textField } from '../ui.js';
 import { sortPurchases } from './disponible.js';
@@ -96,7 +96,7 @@ function editPurchase(ctx, id) {
     body: `
       ${textField({ name: 'name', label: 'Nombre', value: p.name })}
       <div class="row">
-        <label class="field"><span>Precio</span><span class="money-input"><input name="amount" type="text" inputmode="decimal" autocomplete="off" required value="${esc(formatAmountInput(p.amount))}"><span aria-hidden="true">€</span></span></label>
+        <label class="field"><span>Precio</span><span class="money-input"><input name="amount" type="text" inputmode="decimal" autocomplete="off" required value="${esc(formatAmountInput(p.amount))}"><span aria-hidden="true">${esc(currencySymbol())}</span></span></label>
         <label class="field"><span>Fecha</span><input name="date" type="date" required min="${min}" value="${p.date}"></label>
       </div>
       <label class="field"><span>Categoría</span><select name="cat">${s.categories.map((c) => `<option value="${esc(c.id)}" ${c.id === p.categoryId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>`,
@@ -216,7 +216,7 @@ function comparison(s) {
             ${avg ? `<td class="num">${formatMoney(avg.reduce((a, b) => a + b, 0), { symbol: false })}</td>` : ''}</tr></tfoot>
         </table>
       </div>
-      <p class="muted small">Montos en €. ▲ gastaste más que la misma semana de ${prev ? esc(prevLabel.toLowerCase()) : 'el mes anterior'}, ▼ gastaste menos.</p>
+      <p class="muted small">Montos en ${esc(currencySymbol())}. ▲ gastaste más que la misma semana de ${prev ? esc(prevLabel.toLowerCase()) : 'el mes anterior'}, ▼ gastaste menos.</p>
     </section>`;
 }
 

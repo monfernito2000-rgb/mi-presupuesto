@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   monthly, netSalary, monthIncome, monthFixed, leftAfterFixed, monthBudget, weekOfDay, weekRange,
   closeMonth, parseAmount, formatMoney, monthSummary, todayStr, updateQuickAdds, visibleQuickAdds,
-  daysInMonth, weekTotals, salaryForMonth, receivedFor,
+  daysInMonth, weekTotals, salaryForMonth, receivedFor, setCurrency, currencySymbol,
 } from '../js/calc.js';
 import { normalize } from '../js/store.js';
 
@@ -213,9 +213,32 @@ test('cierre de mes guarda lo que quedaba con el pago anotado', () => {
 test('migración de datos v1 a v2 y validación del pago', () => {
   const v1 = { version: 1, month: '2026-11', salaryLines: [{ name: 'x', amount: 100, sign: 1 }] };
   const st = normalize(v1, '2026-11-26');
-  assert.equal(st.version, 2);
+  assert.equal(st.version, 3);
+  assert.equal(st.currency, 'EUR');
   assert.deepEqual(st.received, {});
   assert.deepEqual(normalize({ version: 2, received: { '2026-11': 1234 } }).received, { '2026-11': 1234 });
   assert.throws(() => normalize({ version: 2, received: { '2026-11': 12.5 } }), /pago/);
   assert.throws(() => normalize({ version: 2, received: { noviembre: 100 } }), /pago/);
+});
+
+test('moneda: solo cambia el símbolo, no el monto', () => {
+  assert.equal(formatMoney(123456, { currency: 'EUR' }), `1${S}234,56${S}€`);
+  assert.equal(formatMoney(123456, { currency: 'CLP' }), `$${S}1${S}234,56`);
+  assert.equal(formatMoney(123456, { currency: 'USD' }), `US$${S}1${S}234,56`);
+  assert.equal(formatMoney(-3520, { currency: 'CLP' }), `−$${S}35,20`);
+  assert.equal(formatMoney(500, { currency: 'USD', symbol: false }), '5,00');
+  setCurrency('CLP');
+  assert.equal(formatMoney(100), `$${S}1,00`);
+  assert.equal(currencySymbol(), '$');
+  setCurrency('XXX'); // desconocida: vuelve a euro
+  assert.equal(currencySymbol(), '€');
+  setCurrency('EUR');
+  assert.equal(parseAmount('$ 1.500'), 150000);
+  assert.equal(parseAmount('US$ 12,50'), 1250);
+});
+
+test('moneda en los datos: v2 migra a euro y se valida', () => {
+  assert.equal(normalize({ version: 2, received: {} }).currency, 'EUR');
+  assert.equal(normalize({ version: 3, currency: 'CLP' }).currency, 'CLP');
+  assert.equal(normalize({ version: 3, currency: 'ARS' }).currency, 'EUR');
 });

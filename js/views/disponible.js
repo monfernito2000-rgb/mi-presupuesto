@@ -1,7 +1,7 @@
 // Pestaña 1: cuánto queda y registrar compras.
 import {
   formatMoney, monthSummary, monthLabel, monthName, firstDay, monthOf, dayLabel, categoryName,
-  updateQuickAdds, visibleQuickAdds, parseAmount, formatAmountInput, receivedFor,
+  updateQuickAdds, visibleQuickAdds, parseAmount, formatAmountInput, receivedFor, currencySymbol,
 } from '../calc.js';
 import { newId } from '../store.js';
 import { esc, icons } from '../ui.js';
@@ -86,7 +86,7 @@ export function render(root, ctx) {
       <datalist id="buy-names">${names.map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist>
       <div class="row">
         <label class="field" for="buy-amount"><span>Precio</span>
-          <span class="money-input"><input id="buy-amount" name="amount" type="text" inputmode="decimal" autocomplete="off" required placeholder="0,00" value="${esc(draft.amount)}"><span aria-hidden="true">€</span></span>
+          <span class="money-input"><input id="buy-amount" name="amount" type="text" inputmode="decimal" autocomplete="off" required placeholder="0,00" value="${esc(draft.amount)}"><span aria-hidden="true">${esc(currencySymbol())}</span></span>
         </label>
         <label class="field" for="buy-date"><span>Fecha</span>
           <input id="buy-date" name="date" type="date" required min="${firstDay(s.month)}" value="${draft.date}">

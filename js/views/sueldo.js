@@ -1,7 +1,7 @@
 // Pestaña 3: sueldo, otros ingresos, gastos fijos, cuenta final y ajustes.
 import {
   formatMoney, formatAmountInput, monthly, netSalary, monthIncome, monthFixed, leftAfterFixed, monthBudget, parseAmount,
-  receivedFor, monthName,
+  receivedFor, monthName, currencySymbol, CURRENCIES,
 } from '../calc.js';
 import { newId } from '../store.js';
 import { esc, icons, openSheet, openConfirm, textField, amountField, readAmount } from '../ui.js';
@@ -35,7 +35,7 @@ export function render(root, ctx) {
     <section class="card pay-card" aria-labelledby="pay-title">
       <h2 id="pay-title">Pago de ${esc(mName)}</h2>
       <label class="field" for="received"><span>¿Cuánto te llegó este mes?</span>
-        <span class="money-input"><input id="received" type="text" inputmode="decimal" autocomplete="off" value="${esc(received == null ? '' : formatAmountInput(received))}" placeholder="${esc(formatAmountInput(net))}" aria-describedby="received-note"><span aria-hidden="true">€</span></span>
+        <span class="money-input"><input id="received" type="text" inputmode="decimal" autocomplete="off" value="${esc(received == null ? '' : formatAmountInput(received))}" placeholder="${esc(formatAmountInput(net))}" aria-describedby="received-note"><span aria-hidden="true">${esc(currencySymbol())}</span></span>
       </label>
       <p id="received-note" class="muted small" role="status"></p>
     </section>
@@ -72,7 +72,7 @@ export function render(root, ctx) {
         <div><dt>− Gastos fijos</dt><dd>${formatMoney(monthFixed(s))}</dd></div>
         <div class="sum"><dt>= Te queda para el mes</dt><dd id="left-out">${formatMoney(leftAfterFixed(s))}</dd></div>
         <div class="saving"><dt><label for="savings">− Quiero ahorrar</label></dt>
-          <dd><span class="money-input compact"><input id="savings" type="text" inputmode="decimal" autocomplete="off" value="${esc(formatAmountInput(s.savingsGoal))}" aria-describedby="savings-warn"><span aria-hidden="true">€</span></span></dd></div>
+          <dd><span class="money-input compact"><input id="savings" type="text" inputmode="decimal" autocomplete="off" value="${esc(formatAmountInput(s.savingsGoal))}" aria-describedby="savings-warn"><span aria-hidden="true">${esc(currencySymbol())}</span></span></dd></div>
         <div class="sum big"><dt>= Presupuesto del mes</dt><dd id="budget-out">${formatMoney(monthBudget(s))}</dd></div>
       </dl>
       <p id="savings-warn" class="warn-text" role="status"></p>
@@ -90,6 +90,12 @@ export function render(root, ctx) {
           <button type="button" class="icon-btn danger" data-delcat="${esc(c.id)}" aria-label="Eliminar ${esc(c.name)}">${icons.trash}</button>`}
         </li>`).join('')}</ul>
       <button type="button" class="btn secondary block" data-act="add-cat">${icons.plus}<span>Agregar categoría</span></button>
+      <h3 id="cur-title">Moneda</h3>
+      <fieldset class="seg currency" aria-labelledby="cur-title">
+        ${Object.entries(CURRENCIES).map(([code, c]) => `
+          <label><input type="radio" name="currency" value="${code}" ${(s.currency || 'EUR') === code ? 'checked' : ''}><span>${esc(c.label)} (${esc(c.symbol)})</span></label>`).join('')}
+      </fieldset>
+      <p class="muted small">Solo cambia el símbolo que se muestra; los montos no se convierten.</p>
       <h3>Respaldo</h3>
       <p class="muted small">Tus datos viven solo en este teléfono. Exporta un respaldo de vez en cuando.</p>
       <div class="btn-row">
@@ -181,6 +187,11 @@ export function render(root, ctx) {
   const settings = root.querySelector('.settings');
   settings.addEventListener('toggle', () => { settingsOpen = settings.open; });
   root.querySelector('[data-act=go-disponible]').addEventListener('click', () => ctx.navigate('disponible'));
+  root.querySelectorAll('input[name=currency]').forEach((r) => r.addEventListener('change', () => {
+    if (!r.checked) return;
+    const label = CURRENCIES[r.value].label;
+    ctx.update((st) => { st.currency = r.value; }, { message: `Moneda: ${label}` });
+  }));
   root.querySelector('[data-act=export]').addEventListener('click', () => ctx.exportBackup());
   root.querySelector('[data-act=import]').addEventListener('click', () => ctx.openImport());
   root.querySelector('[data-act=add-cat]').addEventListener('click', () => editCategory(ctx, null));

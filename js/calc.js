@@ -6,13 +6,31 @@ const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
 const MONTHS_SHORT = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const WEEKDAYS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 
-export const NBSP = ' ';
+export const NBSP = '\u00A0';
+
+// ---------- Moneda (solo cambia el símbolo; no hay conversión) ----------
+
+export const CURRENCIES = {
+  EUR: { label: 'Euro', symbol: '€', before: false },
+  CLP: { label: 'Peso chileno', symbol: '$', before: true },
+  USD: { label: 'Dólar', symbol: 'US$', before: true },
+};
+let currentCurrency = 'EUR';
+
+/** Elige la moneda con la que se muestran los montos. Códigos desconocidos vuelven a euro. */
+export function setCurrency(code) {
+  currentCurrency = CURRENCIES[code] ? code : 'EUR';
+}
+
+export function currencySymbol(code = currentCurrency) {
+  return (CURRENCIES[code] || CURRENCIES.EUR).symbol;
+}
 
 // ---------- Montos ----------
 
 /** Convierte un texto ("6,30", "6.30", "1 234,56", "1.234,56") a centavos. Devuelve null si no es válido. */
 export function parseAmount(input) {
-  let s = String(input ?? '').replace(/[\s  €]/g, '');
+  let s = String(input ?? '').replace(/US\$|[\s\u00A0\u202F€$]/gi, '');
   if (s.startsWith('+')) s = s.slice(1);
   if (!s || !/^[\d.,]+$/.test(s)) return null;
   const last = Math.max(s.lastIndexOf(','), s.lastIndexOf('.'));
@@ -41,12 +59,15 @@ function groupThousands(n) {
   return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, NBSP);
 }
 
-/** 123456 -> "1 234,56 €" */
-export function formatMoney(cents, { symbol = true } = {}) {
+/** 123456 -> "1 234,56 €" (o "$ 1 234,56", "US$ 1 234,56" según la moneda) */
+export function formatMoney(cents, { symbol = true, currency = currentCurrency } = {}) {
   const neg = cents < 0;
   const abs = Math.abs(Math.round(cents));
   const txt = groupThousands(Math.floor(abs / 100)) + ',' + String(abs % 100).padStart(2, '0');
-  return (neg ? '−' : '') + txt + (symbol ? NBSP + '€' : '');
+  const sign = neg ? '−' : '';
+  if (!symbol) return sign + txt;
+  const c = CURRENCIES[currency] || CURRENCIES.EUR;
+  return c.before ? sign + c.symbol + NBSP + txt : sign + txt + NBSP + c.symbol;
 }
 
 /** Para rellenar un campo de texto: 12345 -> "123,45" */

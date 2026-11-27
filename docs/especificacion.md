@@ -53,7 +53,8 @@ tests/calc.test.js # se corre con: node --test
 
 ```js
 {
-  version: 2,
+  version: 3,
+  currency: "EUR",                   // v3: "EUR" | "CLP" | "USD"; solo cambia el símbolo mostrado
   month: "2026-12",                  // mes abierto, "YYYY-MM"
   received: { "2026-12": 190000 },   // v2: pago que llegó cada mes (centavos); si falta, se usa el sueldo neto
   savingsGoal: 75000,                // centavos
@@ -200,6 +201,7 @@ Secciones en este orden. Todo es editable:
    - Si el ahorro supera lo que queda, avisa en rojo.
 5. **Ajustes**, plegado al final:
    - Categorías: agregar, renombrar y eliminar. Si elimino una que tiene compras, esas compras pasan a "Otros".
+   - Moneda (agregado después): Euro (`1 234,56 €`), Peso chileno (`$ 1 234,56`) o Dólar (`US$ 1 234,56`). Solo cambia el símbolo; no hay conversión ni tasas de cambio.
    - Exportar respaldo: descarga `presupuesto-respaldo-AAAA-MM-DD.json` con todo el estado.
    - Importar respaldo: elegir un archivo **o pegar el texto JSON**. Valida el formato y pide confirmación antes de reemplazar lo actual.
    - Borrar todo, con confirmación.
