@@ -42,13 +42,17 @@ export function render(root, ctx) {
 
     <section class="card" aria-labelledby="sal-title">
       <div class="card-head"><h2 id="sal-title">Sueldo habitual</h2><button type="button" class="link" data-add="salary">${icons.plus}Agregar</button></div>
-      <p class="muted small">Las líneas de tu fiche de paie: remuneración (+), cotizaciones e impuesto (−). Se usa cuando no anotas el pago del mes.</p>
+      <p class="muted small">Las líneas de tu fiche de paie: remuneración (+), cotizaciones e impuesto (−). Se usa cuando no anotas el pago del mes. Toca el lápiz para modificar una línea o la papelera para eliminarla.</p>
       ${s.salaryLines.length ? `<ul class="rows">${s.salaryLines.map((l) => `
         <li class="row-item">
           <button type="button" class="row-main row-tap" data-edit="salary:${esc(l.id)}" aria-label="Editar ${esc(l.name)}">
-            <span class="row-name">${esc(l.name)}</span>${l.note ? `<span class="row-sub">${esc(l.note)}</span>` : ''}
+            <span class="row-name">${esc(l.name)}</span>
+            <span class="row-sub"><span class="row-amount ${l.sign === -1 ? 'neg' : ''}">${l.sign === -1 ? '−' : '+'} ${formatMoney(l.amount)}</span>${l.note ? ' · ' + esc(l.note) : ''}</span>
           </button>
-          <span class="row-amount ${l.sign === -1 ? 'neg' : ''}">${l.sign === -1 ? '−' : '+'} ${formatMoney(l.amount)}</span>
+          <span class="row-actions">
+            <button type="button" class="icon-btn" data-edit="salary:${esc(l.id)}" aria-label="Modificar ${esc(l.name)}">${icons.pencil}</button>
+            <button type="button" class="icon-btn danger" data-del="salary:${esc(l.id)}" aria-label="Eliminar ${esc(l.name)}">${icons.trash}</button>
+          </span>
         </li>`).join('')}</ul>` : '<p class="muted">Agrega las líneas de tu sueldo.</p>'}
       <p class="total-row"><span>Sueldo neto pagado</span><strong>${formatMoney(net)}</strong></p>
     </section>
@@ -179,6 +183,10 @@ export function render(root, ctx) {
     const [kind, id] = b.dataset.edit.split(':');
     editItem(ctx, kind, id);
   }));
+  root.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
+    const [kind, id] = b.dataset.del.split(':');
+    confirmDelete(ctx, kind, id);
+  }));
   root.querySelectorAll('[data-toggle]').forEach((b) => b.addEventListener('change', () => {
     const [kind, id] = b.dataset.toggle.split(':');
     ctx.update((st) => { st[kind].find((x) => x.id === id).active = b.checked; });
@@ -215,7 +223,7 @@ const LABELS = {
 };
 
 function editItem(ctx, kind, id) {
-  const key = kind === 'salary' ? 'salaryLines' : kind;
+  const key = keyOf(kind);
   const item = id ? ctx.state[key].find((x) => x.id === id) : null;
   const isSalary = kind === 'salary';
   const body = `
@@ -238,7 +246,7 @@ function editItem(ctx, kind, id) {
     submitLabel: item ? 'Guardar' : 'Agregar',
     extraButtons: item ? `<button type="button" class="btn danger-outline" data-action="delete">${icons.trash}<span>Eliminar</span></button>` : '',
     actions: {
-      delete: () => ctx.update((st) => { st[key] = st[key].filter((x) => x.id !== id); }, { message: LABELS[kind].deleted }),
+      delete: () => { confirmDelete(ctx, kind, id); return true; },
     },
     onSubmit: (f) => {
       const name = f.elements.name.value.trim();
@@ -253,6 +261,24 @@ function editItem(ctx, kind, id) {
         else st[key].push({ id: newId(), ...data, ...(isSalary ? {} : { active: true }) });
       });
     },
+  });
+}
+
+const keyOf = (kind) => (kind === 'salary' ? 'salaryLines' : kind);
+
+/** Pide confirmación y elimina la fila; el aviso ofrece Deshacer. */
+function confirmDelete(ctx, kind, id) {
+  const key = keyOf(kind);
+  const item = ctx.state[key].find((x) => x.id === id);
+  if (!item) return;
+  const amount = kind === 'salary' ? `${item.sign === -1 ? '−' : '+'} ${formatMoney(item.amount)}` : freqText(item);
+  openConfirm({
+    title: `¿Eliminar "${item.name}"?`,
+    text: `${amount}. Podrás deshacerlo justo después.`,
+    buttons: [
+      { label: 'Cancelar', kind: 'secondary' },
+      { label: 'Eliminar', kind: 'danger', onClick: () => ctx.update((st) => { st[key] = st[key].filter((x) => x.id !== id); }, { message: LABELS[kind].deleted }) },
+    ],
   });
 }
 

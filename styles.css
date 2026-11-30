@@ -193,8 +193,11 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .row-sub { font-size: 0.85rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-amount { font-weight: 600; white-space: nowrap; }
 .row-amount.neg { color: var(--muted); }
+.row-sub .row-amount { color: var(--text); font-size: 1rem; }
+.row-sub .row-amount.neg { color: var(--muted); }
 .row-item.inactive .row-name, .row-item.inactive .row-sub { opacity: 0.55; }
 .purchase .icon-btn { margin-right: -8px; }
+.row-actions { display: flex; flex: none; margin-right: -8px; }
 
 .total-line { font-weight: 500; }
 .total-line strong { font-size: 1.6rem; display: block; }
