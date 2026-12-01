@@ -1,24 +1,30 @@
 // Pestaña 2: compras del mes, comparación semana a semana, historial y reinicio del mes.
 import {
-  formatMoney, monthLabel, monthName, monthOf, dayOf, weekOfDay, weekLabel, weekTotals, purchasesInMonth,
+  formatMoney, weekOfDate, weekLabel, weekTotals, purchasesInPeriod, periodStart, periodEnd, periodLabel,
+  periodName, periodShort, periodRangeText, validStartDay, dateLong, recordName, recordLabel, recordStartDay,
   sumAmounts, totalsByCategory, categoryName, dayLabel, closeMonth, monthRecord, averageWeeks, realSavings,
-  parseAmount, firstDay, formatAmountInput, nextMonth, currencySymbol,
+  parseAmount, formatAmountInput, nextMonth, currencySymbol,
 } from '../calc.js';
 import { esc, icons, openSheet, openConfirm, textField } from '../ui.js';
 import { sortPurchases } from './disponible.js';
 
 export function render(root, ctx) {
   const s = ctx.state;
-  const monthPurchases = purchasesInMonth(s.purchases, s.month);
-  const later = sortPurchases(s.purchases.filter((p) => monthOf(p.date) > s.month));
-  const earlier = sortPurchases(s.purchases.filter((p) => monthOf(p.date) < s.month));
+  const startDay = validStartDay(s.startDay);
+  const start = periodStart(s.month, startDay);
+  const end = periodEnd(s.month, startDay);
+  const monthly = startDay === 1; // con día 1 hablo de "mes"; si no, de "periodo"
+  const unit = monthly ? 'mes' : 'periodo';
+  const monthPurchases = purchasesInPeriod(s.purchases, s.month, startDay);
+  const later = sortPurchases(s.purchases.filter((p) => p.date > end));
+  const earlier = sortPurchases(s.purchases.filter((p) => p.date < start));
   const total = sumAmounts(monthPurchases);
   const byCat = Object.entries(totalsByCategory(monthPurchases, s.categories)).sort((a, b) => b[1] - a[1]);
   const maxCat = byCat[0]?.[1] || 1;
 
   // Agrupa por semana, la más reciente primero.
   const groups = [5, 4, 3, 2, 1]
-    .map((w) => ({ w, items: sortPurchases(monthPurchases.filter((p) => weekOfDay(dayOf(p.date)) === w)) }))
+    .map((w) => ({ w, items: sortPurchases(monthPurchases.filter((p) => weekOfDate(p.date, s.month, startDay) === w)) }))
     .filter((g) => g.items.length);
 
   const row = (p) => `
@@ -31,11 +37,11 @@ export function render(root, ctx) {
       <button type="button" class="icon-btn danger" data-del="${esc(p.id)}" aria-label="Eliminar ${esc(p.name)}">${icons.trash}</button>
     </li>`;
 
-  const next = monthName(nextMonth(s.month));
+  const next = periodName(nextMonth(s.month), startDay);
 
   root.innerHTML = `
     <section class="card" aria-labelledby="sum-title">
-      <p class="eyebrow">${esc(monthLabel(s.month))}</p>
+      <p class="eyebrow">${esc(periodLabel(s.month, startDay))}${monthly ? '' : ` <span class="eyebrow-sub">${esc(periodRangeText(s.month, startDay))}</span>`}</p>
       <h2 id="sum-title" class="total-line">Gastado <strong>${formatMoney(total)}</strong></h2>
       <p class="muted small">${monthPurchases.length} ${monthPurchases.length === 1 ? 'compra' : 'compras'}</p>
       ${byCat.length ? `<ul class="hbars">${byCat.map(([name, v]) => `
@@ -44,16 +50,16 @@ export function render(root, ctx) {
     </section>
 
     <section class="card" aria-labelledby="list-title">
-      <h2 id="list-title">Compras del mes</h2>
+      <h2 id="list-title">Compras del ${unit}</h2>
       ${groups.length ? groups.map((g) => `
         <div class="week-group">
-          <h3 class="week-head"><span>${esc(weekLabel(s.month, g.w))}</span><span>${formatMoney(sumAmounts(g.items))}</span></h3>
+          <h3 class="week-head"><span>${esc(weekLabel(s.month, g.w, startDay))}</span><span>${formatMoney(sumAmounts(g.items))}</span></h3>
           <ul class="rows">${g.items.map(row).join('')}</ul>
-        </div>`).join('') : '<p class="muted">Todavía no hay compras este mes. Regístralas en Disponible.</p>'}
+        </div>`).join('') : `<p class="muted">Todavía no hay compras ${monthly ? 'este mes' : 'en este periodo'}. Regístralas en Disponible.</p>`}
       ${earlier.length ? `
         <div class="week-group">
-          <h3 class="week-head"><span>De meses anteriores</span><span>${formatMoney(sumAmounts(earlier))}</span></h3>
-          <p class="muted small">Se guardarán al reiniciar el mes.</p>
+          <h3 class="week-head"><span>${monthly ? 'De meses anteriores' : `De antes del ${esc(dateLong(start))}`}</span><span>${formatMoney(sumAmounts(earlier))}</span></h3>
+          <p class="muted small">Se guardarán al reiniciar el ${unit}.</p>
           <ul class="rows">${earlier.map(row).join('')}</ul>
         </div>` : ''}
     </section>
@@ -61,7 +67,7 @@ export function render(root, ctx) {
     ${later.length ? `
       <section class="card" aria-labelledby="later-title">
         <h2 id="later-title" class="week-head"><span>Ya registradas para ${esc(next)}</span><span>${formatMoney(sumAmounts(later))}</span></h2>
-        <p class="muted small">Cuentan para el mes siguiente cuando reinicies el mes.</p>
+        <p class="muted small">Cuentan para el ${unit} siguiente cuando reinicies el ${unit}.</p>
         <ul class="rows">${later.map(row).join('')}</ul>
       </section>` : ''}
 
@@ -69,9 +75,9 @@ export function render(root, ctx) {
     ${historyList(s)}
 
     <section class="card reset-card" id="reset">
-      <h2>Reiniciar mes</h2>
-      <p class="muted small">Guarda el resumen de ${esc(monthName(s.month))} en el historial y empieza el mes siguiente. Tu sueldo, gastos fijos, categorías y frecuentes no cambian.</p>
-      <button type="button" class="btn secondary block" data-act="reset">Reiniciar mes</button>
+      <h2>Reiniciar ${unit}</h2>
+      <p class="muted small">Guarda el resumen de ${esc(periodName(s.month, startDay))} en el historial y empieza el ${unit} siguiente. Tu sueldo, gastos fijos, categorías y frecuentes no cambian.</p>
+      <button type="button" class="btn secondary block" data-act="reset">Reiniciar ${unit}</button>
     </section>`;
 
   root.querySelectorAll('[data-del]').forEach((b) =>
@@ -90,7 +96,8 @@ function editPurchase(ctx, id) {
   const s = ctx.state;
   const p = s.purchases.find((x) => x.id === id);
   if (!p) return;
-  const min = p.date < firstDay(s.month) ? p.date : firstDay(s.month);
+  const start = periodStart(s.month, s.startDay);
+  const min = p.date < start ? p.date : start;
   openSheet({
     title: 'Corregir compra',
     body: `
@@ -112,7 +119,7 @@ function editPurchase(ctx, id) {
       if (amount == null) return 'Escribe un precio válido, por ejemplo 6,30.';
       if (amount <= 0) return 'El precio tiene que ser mayor que 0.';
       if (!date) return 'Elige la fecha.';
-      if (date < min) return `La fecha no puede ser anterior al 1 de ${monthName(s.month)}.`;
+      if (date < min) return `La fecha no puede ser anterior al ${dateLong(min)}.`;
       ctx.update((st) => {
         Object.assign(st.purchases.find((x) => x.id === id), { name, amount, date, categoryId: f.elements.cat.value });
       }, { message: 'Compra corregida' });
@@ -124,10 +131,11 @@ function confirmReset(ctx) {
   const s = ctx.state;
   const rec = monthRecord(s);
   const keep = s.purchases.length - rec.count;
-  const name = monthName(s.month);
+  const name = periodName(s.month, s.startDay);
+  const unit = validStartDay(s.startDay) === 1 ? 'mes' : 'periodo';
   const inHistory = s.history.some((h) => h.month === s.month);
   let text = `Se guardará el gasto por semana y por categoría de ${name} (${formatMoney(rec.total)}, ${rec.count} ${rec.count === 1 ? 'compra' : 'compras'}) y se borrarán las compras.`;
-  if (keep) text += ` Las ${keep} ${keep === 1 ? 'compra' : 'compras'} con fecha posterior se quedan para el mes nuevo.`;
+  if (keep) text += ` Las ${keep} ${keep === 1 ? 'compra' : 'compras'} con fecha posterior se quedan para el ${unit} nuevo.`;
   if (inHistory) text += ` ${capital(name)} ya estaba en el historial: se reemplazará.`;
   text += ' Sueldo, gastos fijos, ahorro, categorías y frecuentes no cambian.';
   openConfirm({
@@ -154,11 +162,14 @@ const capital = (t) => t[0].toUpperCase() + t.slice(1);
 // ---------- Comparación semana a semana ----------
 
 function comparison(s) {
-  const current = weekTotals(s.purchases, s.month);
+  const startDay = validStartDay(s.startDay);
+  const current = weekTotals(s.purchases, s.month, startDay);
   const past = s.history.filter((h) => h.month < s.month);
   const prev = past[past.length - 1] || null;
   const avg = averageWeeks(past.length ? past : []);
-  const prevLabel = prev ? capital(monthName(prev.month)) : '';
+  const prevLabel = prev ? capital(recordName(prev)) : '';
+  const prevShort = prev ? periodShort(prev.month, recordStartDay(prev)) : '';
+  const unit = startDay === 1 ? 'mes' : 'periodo';
   const max = Math.max(1, ...current, ...(prev ? prev.weeks : []), ...(avg || []));
 
   // Barras horizontales agrupadas: se leen mejor que verticales en 360 px.
@@ -197,16 +208,16 @@ function comparison(s) {
     <section class="card" aria-labelledby="cmp-title">
       <h2 id="cmp-title">Semana a semana</h2>
       <ul class="legend">
-        <li><span class="swatch cur"></span>${esc(capital(monthName(s.month)))}</li>
+        <li><span class="swatch cur"></span>${esc(capital(periodName(s.month, startDay)))}</li>
         ${prev ? `<li><span class="swatch prev"></span>${esc(prevLabel)}</li>` : ''}
-        ${avg ? `<li><span class="swatch avg"></span>Promedio (${past.length} ${past.length === 1 ? 'mes' : 'meses'})</li>` : ''}
+        ${avg ? `<li><span class="swatch avg"></span>Promedio (${past.length} ${past.length === 1 ? unit : unit + 'es'})</li>` : ''}
       </ul>
       <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(desc)}">${rows.join('')}</svg>
-      ${!past.length ? '<p class="muted small">Cuando reinicies el mes, aquí podrás compararlo.</p>' : ''}
+      ${!past.length ? `<p class="muted small">Cuando reinicies el ${unit}, aquí podrás compararlo.</p>` : ''}
       <div class="table-wrap">
         <table class="cmp">
-          <thead><tr><th scope="col">Semana</th><th scope="col" class="num">${esc(capital(monthName(s.month)).slice(0, 3))}</th>
-            ${prev ? `<th scope="col" class="num">${esc(prevLabel.slice(0, 3))}</th><th scope="col" class="num">Dif.</th>` : ''}
+          <thead><tr><th scope="col">Semana</th><th scope="col" class="num">${esc(periodShort(s.month, startDay))}</th>
+            ${prev ? `<th scope="col" class="num">${esc(prevShort)}</th><th scope="col" class="num">Dif.</th>` : ''}
             ${avg ? '<th scope="col" class="num">Prom.</th>' : ''}</tr></thead>
           <tbody>${current.map((v, i) => `<tr><th scope="row">S${i + 1}</th><td class="num">${formatMoney(v, { symbol: false })}</td>
             ${prev ? `<td class="num">${formatMoney(prev.weeks[i] || 0, { symbol: false })}</td>${diffCell(i)}` : ''}
@@ -216,7 +227,7 @@ function comparison(s) {
             ${avg ? `<td class="num">${formatMoney(avg.reduce((a, b) => a + b, 0), { symbol: false })}</td>` : ''}</tr></tfoot>
         </table>
       </div>
-      <p class="muted small">Montos en ${esc(currencySymbol())}. ▲ gastaste más que la misma semana de ${prev ? esc(prevLabel.toLowerCase()) : 'el mes anterior'}, ▼ gastaste menos.</p>
+      <p class="muted small">Montos en ${esc(currencySymbol())}. ▲ gastaste más que la misma semana de ${prev ? esc(prevLabel.toLowerCase()) : `el ${unit} anterior`}, ▼ gastaste menos.</p>
     </section>`;
 }
 
@@ -232,11 +243,11 @@ function historyList(s) {
         const saved = realSavings(h);
         const cats = Object.entries(h.byCategory).sort((a, b) => b[1] - a[1]);
         return `<li><details>
-          <summary><span class="hist-month">${esc(monthLabel(h.month))}</span>
+          <summary><span class="hist-month">${esc(recordLabel(h))}</span>
             <span class="hist-sub">gastaste ${formatMoney(h.total)} de ${formatMoney(h.budget)} · ${saved >= 0 ? `ahorraste ${formatMoney(saved)}` : `te faltaron ${formatMoney(-saved)}`}</span></summary>
           <div class="hist-body">
             <h4>Por semana</h4>
-            <ul class="mini">${h.weeks.map((v, i) => `<li><span>${esc(weekLabel(h.month, i + 1))}</span><span>${formatMoney(v)}</span></li>`).join('')}</ul>
+            <ul class="mini">${h.weeks.map((v, i) => `<li><span>${esc(weekLabel(h.month, i + 1, recordStartDay(h)))}</span><span>${formatMoney(v)}</span></li>`).join('')}</ul>
             <h4>Por categoría</h4>
             <ul class="mini">${cats.length ? cats.map(([n, v]) => `<li><span>${esc(n)}</span><span>${formatMoney(v)}</span></li>`).join('') : '<li><span class="muted">Sin compras</span></li>'}</ul>
             <p class="muted small">${h.count} ${h.count === 1 ? 'compra' : 'compras'} · meta de ahorro ${formatMoney(h.savingsGoal)}</p>
