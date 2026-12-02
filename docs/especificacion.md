@@ -183,7 +183,8 @@ Secciones en este orden. Todo es editable:
 
 - Tocar una fila permite editar su nombre, monto y frecuencia.
 - "+ Agregar" crea una fila nueva.
-- Eliminar una fila muestra el aviso con "Deshacer".
+- En el sueldo, cada línea tiene un lápiz (modificar) y una papelera (eliminar) a la vista.
+- Eliminar una fila pide confirmación y después muestra el aviso con "Deshacer".
 - Un interruptor "Contar" activa o desactiva un ítem sin borrarlo.
 
 1. **Sueldo** (desglose de la fiche de paie): líneas con signo (+ remuneración, − cotizaciones, − impuesto) y, al final, el "Sueldo neto pagado" calculado.
