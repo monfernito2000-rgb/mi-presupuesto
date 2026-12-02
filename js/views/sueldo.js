@@ -1,17 +1,23 @@
 // Pestaña 3: sueldo, otros ingresos, gastos fijos, cuenta final y ajustes.
 import {
   formatMoney, formatAmountInput, monthly, netSalary, monthIncome, monthFixed, leftAfterFixed, monthBudget, parseAmount,
-  receivedFor, monthName, currencySymbol, CURRENCIES,
+  receivedFor, currencySymbol, CURRENCIES, periodName, periodRangeText, validStartDay, changeStartDay,
 } from '../calc.js';
 import { newId } from '../store.js';
 import { esc, icons, openSheet, openConfirm, textField, amountField, readAmount } from '../ui.js';
 
 let settingsOpen = false;
 let focusPayNext = false;
+let focusStartDayNext = false;
 
 /** La próxima vez que se dibuje la pestaña, pone el cursor en el pago del mes. */
 export function focusPay() {
   focusPayNext = true;
+}
+
+/** La próxima vez que se dibuje la pestaña, pone el cursor en el día en que empieza el mes. */
+export function focusStartDay() {
+  focusStartDayNext = true;
 }
 
 const freqText = (i) => (i.freq === 'weekly' ? `${formatMoney(i.amount)}/sem · ≈ ${formatMoney(monthly(i))}/mes` : `${formatMoney(i.amount)}/mes`);
@@ -20,7 +26,8 @@ export function render(root, ctx) {
   const s = ctx.state;
   const net = netSalary(s.salaryLines);
   const received = receivedFor(s);
-  const mName = monthName(s.month);
+  const startDay = validStartDay(s.startDay);
+  const mName = periodName(s.month, startDay);
 
   const itemRow = (kind, i) => `
     <li class="row-item ${i.active ? '' : 'inactive'}">
@@ -34,10 +41,17 @@ export function render(root, ctx) {
   root.innerHTML = `
     <section class="card pay-card" aria-labelledby="pay-title">
       <h2 id="pay-title">Pago de ${esc(mName)}</h2>
-      <label class="field" for="received"><span>¿Cuánto te llegó este mes?</span>
+      <label class="field" for="received"><span>${startDay === 1 ? '¿Cuánto te llegó este mes?' : '¿Cuánto te llegó para este periodo?'}</span>
         <span class="money-input"><input id="received" type="text" inputmode="decimal" autocomplete="off" value="${esc(received == null ? '' : formatAmountInput(received))}" placeholder="${esc(formatAmountInput(net))}" aria-describedby="received-note"><span aria-hidden="true">${esc(currencySymbol())}</span></span>
       </label>
       <p id="received-note" class="muted small" role="status"></p>
+      <label class="field" for="start-day"><span>Tu mes empieza el día</span>
+        <select id="start-day" aria-describedby="start-day-note">${Array.from({ length: 28 }, (_, i) => i + 1).map((d) => `
+          <option value="${d}" ${d === startDay ? 'selected' : ''}>${d}${d === 1 ? ' (mes calendario)' : ''}</option>`).join('')}</select>
+      </label>
+      <p id="start-day-note" class="muted small">${startDay === 1
+        ? 'Si tu sueldo llega antes de fin de mes, elige el día en que suele llegar. Así no tendrás que reiniciar el mes antes de tiempo.'
+        : `Periodo abierto: ${esc(periodRangeText(s.month, startDay))}. Se reinicia después del ${startDay - 1} de cada mes.`}</p>
     </section>
 
     <section class="card" aria-labelledby="sal-title">
@@ -153,6 +167,17 @@ export function render(root, ctx) {
     });
     refreshTotals();
     showReceivedNote();
+  });
+  const startSel = root.querySelector('#start-day');
+  if (focusStartDayNext) {
+    focusStartDayNext = false;
+    startSel.focus();
+  }
+  startSel.addEventListener('change', () => {
+    const day = Number(startSel.value);
+    ctx.update((st) => Object.assign(st, changeStartDay(st, day, ctx.today())), {
+      message: day === 1 ? 'Tu mes va del 1 al último día' : `Tu mes empieza el día ${day}`,
+    });
   });
   receivedInput.addEventListener('change', () => {
     const r = receivedFor(ctx.state);

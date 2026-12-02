@@ -1,11 +1,12 @@
 // Pestaña 1: cuánto queda y registrar compras.
 import {
-  formatMoney, monthSummary, monthLabel, monthName, firstDay, monthOf, dayLabel, categoryName,
+  formatMoney, monthSummary, monthName, monthOf, dayLabel, categoryName,
   updateQuickAdds, visibleQuickAdds, parseAmount, formatAmountInput, receivedFor, currencySymbol,
+  periodLabel, periodName, periodStart, periodRangeText, dateLong, validStartDay,
 } from '../calc.js';
 import { newId } from '../store.js';
 import { esc, icons } from '../ui.js';
-import { focusPay } from './sueldo.js';
+import { focusPay, focusStartDay } from './sueldo.js';
 
 // Lo que estoy escribiendo en el formulario sobrevive a un nuevo dibujado (por ejemplo al tocar Deshacer).
 const draft = { name: '', amount: '', date: null };
@@ -32,7 +33,11 @@ export function render(root, ctx) {
   const over = sum.available < 0;
   const pct = sum.budget > 0 ? Math.min(100, (sum.spent / sum.budget) * 100) : sum.spent > 0 ? 100 : 0;
   const catId = s.categories.some((c) => c.id === s.lastCategoryId) ? s.lastCategoryId : s.categories[0]?.id;
-  if (!draft.date || draft.date < firstDay(s.month)) draft.date = today < firstDay(s.month) ? firstDay(s.month) : today;
+  const startDay = validStartDay(s.startDay);
+  const start = periodStart(s.month, startDay);
+  const pName = periodName(s.month, startDay);
+  const unit = startDay === 1 ? 'el mes' : 'el periodo';
+  if (!draft.date || draft.date < start) draft.date = today < start ? start : today;
   const names = [...new Set([...s.quickAdds.map((q) => q.name), ...s.purchases.map((p) => p.name)])].slice(0, 200);
   const quick = visibleQuickAdds(s.quickAdds, today);
   const recent = sortPurchases(s.purchases).slice(0, 5);
@@ -48,11 +53,13 @@ export function render(root, ctx) {
 
   root.innerHTML = `
     <section class="card hero ${over ? 'over' : ''}" aria-labelledby="hero-label">
-      <p class="eyebrow">${esc(monthLabel(s.month))}</p>
+      <p class="eyebrow">${esc(periodLabel(s.month, startDay))}${startDay === 1 ? '' : ` <span class="eyebrow-sub">${esc(periodRangeText(s.month, startDay))}</span>`}</p>
       ${sum.ended ? `
         <div class="notice warn">
-          <p>${esc(capital(monthName(s.month)))} terminó. Reinicia el mes en Compras.</p>
+          <p>${esc(capital(pName))} terminó. Reinicia ${unit} en Compras.</p>
           <button type="button" class="btn small primary" data-act="go-reset">Ir a reiniciar</button>
+          ${startDay === 1 ? `<p class="small">¿Tu sueldo llega antes de fin de mes?
+            <button type="button" class="link" data-act="go-start-day">Cambiar el día en que empieza tu mes</button></p>` : ''}
         </div>` : ''}
       <p class="hero-label" id="hero-label">${over ? 'Te pasaste por' : 'Te quedan'}</p>
       <p class="hero-amount" aria-live="polite">${formatMoney(Math.abs(sum.available))}</p>
@@ -63,7 +70,7 @@ export function render(root, ctx) {
       ${sub ? `<p class="muted pace ${sum.pace != null && sum.pace < 0 ? 'bad' : ''}">${esc(sub)}</p>` : ''}
       ${!sum.ended && s.salaryLines.length && receivedFor(s) == null ? `
         <p class="pay-hint small">Calculado con tu sueldo habitual.
-          <button type="button" class="link" data-act="go-pay">Anotar el pago de ${esc(monthName(s.month))}</button></p>` : ''}
+          <button type="button" class="link" data-act="go-pay">Anotar el pago de ${esc(pName)}</button></p>` : ''}
     </section>
 
     ${sum.budget <= 0 && !s.salaryLines.length && receivedFor(s) == null ? `
@@ -89,7 +96,7 @@ export function render(root, ctx) {
           <span class="money-input"><input id="buy-amount" name="amount" type="text" inputmode="decimal" autocomplete="off" required placeholder="0,00" value="${esc(draft.amount)}"><span aria-hidden="true">${esc(currencySymbol())}</span></span>
         </label>
         <label class="field" for="buy-date"><span>Fecha</span>
-          <input id="buy-date" name="date" type="date" required min="${firstDay(s.month)}" value="${draft.date}">
+          <input id="buy-date" name="date" type="date" required min="${start}" value="${draft.date}">
         </label>
       </div>
       <fieldset class="chips" role="radiogroup">
@@ -128,7 +135,7 @@ export function render(root, ctx) {
           <div class="row-main"><span class="row-name">${esc(p.name)}</span>
             <span class="row-sub">${esc(categoryName(s.categories, p.categoryId))} · ${esc(dayLabel(p.date))}${monthOf(p.date) !== s.month ? ' ' + esc(monthName(monthOf(p.date)).slice(0, 3)) : ''}</span></div>
           <span class="row-amount">${formatMoney(p.amount)}</span>
-        </li>`).join('')}</ul>` : '<p class="muted">Todavía no registras compras este mes.</p>'}
+        </li>`).join('')}</ul>` : `<p class="muted">Todavía no registras compras ${startDay === 1 ? 'este mes' : 'en este periodo'}.</p>`}
     </section>`;
 
   // Anuncio para lectores de pantalla cuando cambia el monto.
@@ -172,7 +179,7 @@ export function render(root, ctx) {
     else if (amount == null) msg = 'Escribe un precio válido, por ejemplo 6,30.';
     else if (amount <= 0) msg = 'El precio tiene que ser mayor que 0.';
     else if (!date) msg = 'Elige la fecha.';
-    else if (date < firstDay(s.month)) msg = `La fecha no puede ser anterior al 1 de ${monthName(s.month)}.`;
+    else if (date < start) msg = `La fecha no puede ser anterior al ${dateLong(start)}.`;
     if (msg) {
       err.textContent = msg;
       err.hidden = false;
@@ -189,7 +196,7 @@ export function render(root, ctx) {
     b.addEventListener('click', () => {
       const q = quick[Number(b.dataset.quick)];
       const catOk = s.categories.some((c) => c.id === q.categoryId);
-      addPurchase(ctx, { name: q.name, amount: q.amount, categoryId: catOk ? q.categoryId : catId, date: today < firstDay(s.month) ? firstDay(s.month) : today });
+      addPurchase(ctx, { name: q.name, amount: q.amount, categoryId: catOk ? q.categoryId : catId, date: today < start ? start : today });
     }),
   );
   root.querySelectorAll('[data-unquick]').forEach((b) =>
@@ -210,6 +217,10 @@ export function render(root, ctx) {
     ctx.navigate('sueldo');
   });
   root.querySelector('[data-act=go-reset]')?.addEventListener('click', () => ctx.navigate('compras', 'reset'));
+  root.querySelector('[data-act=go-start-day]')?.addEventListener('click', () => {
+    focusStartDay();
+    ctx.navigate('sueldo');
+  });
 }
 
 const capital = (t) => t[0].toUpperCase() + t.slice(1);

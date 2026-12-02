@@ -48,14 +48,16 @@ tests/calc.test.js # se corre con: node --test
   - Semana 3 = días 15–21
   - Semana 4 = días 22–28
   - Semana 5 = día 29 al último día del mes
+- **Periodo** (agregado después): mi sueldo del mes N llega a fines del mes N − 1, así que el "mes" de la app puede empezar otro día. `startDay` (1–28) es el día en que empieza; con 1 es el mes calendario. Con 25, el periodo `"2026-11"` va del 25 nov al 24 dic y se llama "Noviembre – Diciembre 2026". Las semanas cuentan 7 días desde el día de inicio (Semana 1 = 25 nov – 1 dic) y la semana 5 va del día 29 del periodo al final. Se cambia en "Sueldo y fijos", debajo del pago. Cambiarlo pasa al periodo que contiene hoy (con su pago anotado), salvo que el periodo abierto ya haya terminado o que ese periodo ya esté en el historial.
 
 ## 4. Modelo de datos
 
 ```js
 {
-  version: 3,
-  currency: "EUR",                   // v3: "EUR" | "CLP" | "USD"; solo cambia el símbolo mostrado
-  month: "2026-12",                  // mes abierto, "YYYY-MM"
+  version: 4,
+  currency: "EUR",
+  startDay: 1,                       // v4: día en que empieza el periodo (1–28); 1 = mes calendario                   // v3: "EUR" | "CLP" | "USD"; solo cambia el símbolo mostrado
+  month: "2026-12",                  // mes (periodo) abierto, "YYYY-MM": el mes en que empieza
   received: { "2026-12": 190000 },   // v2: pago que llegó cada mes (centavos); si falta, se usa el sueldo neto
   savingsGoal: 75000,                // centavos
   salaryLines: [                     // desglose del sueldo
@@ -75,7 +77,7 @@ tests/calc.test.js # se corre con: node --test
     { name, amount, categoryId, count, lastUsed: "YYYY-MM-DD" }
   ],
   history: [                         // un registro por mes cerrado
-    { month: "2026-11",
+    { month: "2026-11", start, end,  // v4: fechas del periodo cerrado (los cierres viejos no las tienen)
       weeks: [s1, s2, s3, s4, s5],   // total gastado en cada semana
       total, count,
       byCategory: { "Supermercado": 18450 },  // por nombre, por si después borro la categoría
@@ -93,7 +95,7 @@ Cálculos (todos en `calc.js`, como funciones puras):
 - **Fijos del mes** = gastos fijos activos mensualizados.
 - **Te queda para el mes** = ingresos del mes − fijos del mes.
 - **Presupuesto del mes** = te queda para el mes − `savingsGoal`.
-- **Gastado** = suma de las compras con fecha dentro del mes abierto.
+- **Gastado** = suma de las compras con fecha dentro del periodo abierto (del día de inicio al día anterior del mes siguiente).
 - **Disponible** = presupuesto del mes − gastado.
 
 ## 5. Pestaña 1: Disponible
@@ -129,7 +131,8 @@ Resumen arriba:
 - Por día: disponible ÷ días que quedan en el mes, contando hoy.
 - Ritmo: compara lo gastado con lo esperado a esta altura (presupuesto × día de hoy ÷ días del mes): "vas X € por debajo de tu ritmo" o "vas X € por encima".
 - Si todavía no hay sueldo cargado o el presupuesto es 0: una tarjeta que lleva a la pestaña 3.
-- Si el mes abierto ya terminó (hoy es de un mes posterior): un aviso "Noviembre terminó. Reinicia el mes en Compras.", con un botón que lleva ahí.
+- Si el mes abierto ya terminó (hoy es posterior a su último día): un aviso "Noviembre terminó. Reinicia el mes en Compras.", con un botón que lleva ahí. Con día de inicio 1, el aviso ofrece además "Cambiar el día en que empieza tu mes".
+- Con otro día de inicio, todo dice "periodo" en vez de "mes" y bajo el título aparecen las fechas ("25 nov – 24 dic"). Por día y ritmo usan los días del periodo.
 
 Registrar compra (formulario siempre visible, sin tener que abrir nada):
 
@@ -166,10 +169,10 @@ Debajo, las últimas 5 compras y un enlace "Ver todas" que lleva a la pestaña 2
 
 Qué hace **Reiniciar mes**:
 
-1. Toma las compras con fecha hasta el último día del mes abierto.
+1. Toma las compras con fecha hasta el último día del mes (periodo) abierto.
 2. Calcula el total de cada semana (5 valores), el total, la cantidad de compras y el total por categoría. Lo guarda en `history` junto con `budget`, `savingsGoal` y `leftAfterFixed` de ese momento. Si ese mes ya estaba en el historial, lo reemplaza.
 3. Borra esas compras. Las que tienen fecha posterior se quedan y pasan al mes nuevo.
-4. El mes abierto pasa al siguiente o, si hoy es de un mes más adelante, al mes de hoy.
+4. El mes abierto pasa al siguiente o, si hoy es de un periodo más adelante, al periodo de hoy.
 5. No toca sueldo, ingresos, gastos fijos, meta de ahorro, categorías ni frecuentes.
 
 ## 7. Pestaña 3: Sueldo y fijos

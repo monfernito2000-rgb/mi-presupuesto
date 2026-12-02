@@ -1,8 +1,8 @@
 // Estado, guardado en localStorage, migraciones e importar/exportar.
-import { todayStr, monthOf, CURRENCIES } from './calc.js';
+import { todayStr, monthOf, CURRENCIES, validStartDay, periodOf } from './calc.js';
 
 export const STORAGE_KEY = 'mi-presupuesto:v1';
-export const CURRENT_VERSION = 3;
+export const CURRENT_VERSION = 4;
 
 export const DEFAULT_CATEGORIES = [
   'Supermercado', 'Comedor', 'Cafés y snacks', 'Salidas y ocio', 'Hogar y limpieza',
@@ -24,6 +24,7 @@ export function emptyState(today = todayStr()) {
   return {
     version: CURRENT_VERSION,
     month: monthOf(today),
+    startDay: 1,
     savingsGoal: 0,
     currency: 'EUR',
     salaryLines: [],
@@ -43,6 +44,8 @@ const migrations = {
   1: (d) => ({ ...d, version: 2, received: {} }),
   // v3: moneda para mostrar los montos ("EUR", "CLP" o "USD"). Solo cambia el símbolo.
   2: (d) => ({ ...d, version: 3, currency: 'EUR' }),
+  // v4: día en que empieza el periodo (1–28). 1 = mes calendario, como antes.
+  3: (d) => ({ ...d, version: 4, startDay: 1 }),
 };
 
 export function migrate(data) {
@@ -107,7 +110,7 @@ export function normalize(raw, today = todayStr()) {
     if (!isMonth(h?.month) || !Array.isArray(h.weeks)) fail('el historial');
     const weeks = [0, 1, 2, 3, 4].map((i) => (isInt(h.weeks[i]) ? h.weeks[i] : 0));
     return {
-      month: h.month, weeks, total: isInt(h.total) ? h.total : weeks.reduce((a, b) => a + b, 0), count: isInt(h.count) ? h.count : 0,
+      month: h.month, ...(isDate(h.start) && isDate(h.end) ? { start: h.start, end: h.end } : {}), weeks, total: isInt(h.total) ? h.total : weeks.reduce((a, b) => a + b, 0), count: isInt(h.count) ? h.count : 0,
       byCategory: h.byCategory && typeof h.byCategory === 'object' ? h.byCategory : {},
       budget: h.budget | 0, savingsGoal: h.savingsGoal | 0, leftAfterFixed: h.leftAfterFixed | 0, closedAt: h.closedAt || '',
     };
@@ -122,7 +125,8 @@ export function normalize(raw, today = todayStr()) {
 
   return {
     version: CURRENT_VERSION,
-    month: isMonth(d.month) ? d.month : monthOf(today),
+    month: isMonth(d.month) ? d.month : periodOf(today, d.startDay),
+    startDay: validStartDay(d.startDay),
     savingsGoal: isInt(d.savingsGoal) ? d.savingsGoal : 0,
     currency: CURRENCIES[d.currency] ? d.currency : 'EUR',
     salaryLines, received, incomes, fixed, categories, purchases, quickAdds, history,
