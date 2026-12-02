@@ -1,4 +1,4 @@
-// Funciones puras: montos, fechas, semanas, presupuesto y cierre de mes.
+// Funciones puras: montos, fechas, periodos, semanas, presupuesto y cierre del periodo.
 // Todos los montos son enteros en centavos.
 
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
@@ -170,11 +170,101 @@ export function daysBetween(a, b) {
   return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000);
 }
 
+// ---------- Periodo (mes de presupuesto) ----------
+// El periodo abierto se guarda como "YYYY-MM" (el mes en que empieza) más el día de inicio (1–28).
+// Con día 1 es el mes calendario. Con día 25, "2026-11" va del 25 nov al 24 dic ("Noviembre – Diciembre").
+
+/** Día de inicio válido: entero entre 1 y 28; cualquier otra cosa vuelve a 1. */
+export function validStartDay(day) {
+  return Number.isInteger(day) && day >= 1 && day <= 28 ? day : 1;
+}
+
+export const periodStart = (month, startDay = 1) => `${month}-${pad(validStartDay(startDay))}`;
+
+export function periodEnd(month, startDay = 1) {
+  const d = validStartDay(startDay);
+  return d === 1 ? lastDay(month) : `${nextMonth(month)}-${pad(d - 1)}`;
+}
+
+export const periodLength = (month, startDay = 1) => daysBetween(periodStart(month, startDay), periodEnd(month, startDay)) + 1;
+
+/** Periodo al que pertenece una fecha. */
+export function periodOf(dateStr, startDay = 1) {
+  return dayOf(dateStr) >= validStartDay(startDay) ? monthOf(dateStr) : prevMonth(monthOf(dateStr));
+}
+
+const capitalize = (t) => t[0].toUpperCase() + t.slice(1);
+
+/** "Diciembre 2026", o con día de inicio 25: "Noviembre – Diciembre 2026" (y "Diciembre 2026 – Enero 2027"). */
+export function periodLabel(month, startDay = 1) {
+  if (validStartDay(startDay) === 1) return monthLabel(month);
+  const next = nextMonth(month);
+  if (next.slice(0, 4) !== month.slice(0, 4)) return `${monthLabel(month)} – ${monthLabel(next)}`;
+  return `${capitalize(monthName(month))} – ${monthLabel(next)}`;
+}
+
+/** Para frases: "diciembre" o "noviembre–diciembre". */
+export function periodName(month, startDay = 1) {
+  return validStartDay(startDay) === 1 ? monthName(month) : `${monthName(month)}–${monthName(nextMonth(month))}`;
+}
+
+/** Corto, para columnas: "Dic" o "Nov–dic". */
+export function periodShort(month, startDay = 1) {
+  const a = MONTHS_SHORT[Number(month.slice(5, 7)) - 1];
+  if (validStartDay(startDay) === 1) return capitalize(a);
+  return `${capitalize(a)}–${MONTHS_SHORT[Number(nextMonth(month).slice(5, 7)) - 1]}`;
+}
+
+/** "2026-11-25" -> "25 de noviembre" */
+export function dateLong(dateStr) {
+  return `${dayOf(dateStr)} de ${monthName(monthOf(dateStr))}`;
+}
+
+/** "25 nov – 24 dic" */
+export function periodRangeText(month, startDay = 1) {
+  return `${shortDate(periodStart(month, startDay))} – ${shortDate(periodEnd(month, startDay))}`;
+}
+
+const shortDate = (dateStr) => `${dayOf(dateStr)} ${MONTHS_SHORT[Number(dateStr.slice(5, 7)) - 1]}`;
+
+export function purchasesInPeriod(purchases, month, startDay = 1) {
+  const a = periodStart(month, startDay);
+  const b = periodEnd(month, startDay);
+  return purchases.filter((p) => p.date >= a && p.date <= b);
+}
+
+/**
+ * Cambia el día de inicio. Si el periodo abierto no ha terminado, pasa al periodo que contiene hoy
+ * (y lleva el pago anotado con él), salvo que ese periodo ya esté en el historial.
+ */
+export function changeStartDay(state, day, today) {
+  const startDay = validStartDay(day);
+  const oldDay = validStartDay(state.startDay);
+  const out = { ...state, startDay };
+  if (today > periodEnd(state.month, oldDay)) return out; // el periodo viejo ya terminó: primero hay que reiniciarlo
+  const target = periodOf(today, startDay);
+  if (target === state.month || state.history.some((h) => h.month === target)) return out;
+  out.month = target;
+  const received = { ...(state.received || {}) };
+  if (Number.isInteger(received[state.month]) && !Number.isInteger(received[target])) {
+    received[target] = received[state.month];
+    delete received[state.month];
+  }
+  out.received = received;
+  return out;
+}
+
 // ---------- Semanas ----------
 
 /** Semana del mes según el día: 1–7 → 1, 8–14 → 2, 15–21 → 3, 22–28 → 4, 29+ → 5 */
 export function weekOfDay(day) {
   return Math.min(5, Math.floor((day - 1) / 7) + 1);
+}
+
+/** Semana del periodo: 7 días desde el día de inicio; desde el día 29 del periodo es la semana 5. Fechas anteriores → 1. */
+export function weekOfDate(dateStr, month, startDay = 1) {
+  const n = daysBetween(periodStart(month, startDay), dateStr);
+  return n < 0 ? 1 : weekOfDay(n + 1);
 }
 
 export function weekRange(month, week) {
@@ -183,20 +273,28 @@ export function weekRange(month, week) {
   return [start, end];
 }
 
-/** "Semana 1 · 1–7 dic" */
-export function weekLabel(month, week) {
-  const [s, e] = weekRange(month, week);
-  const short = MONTHS_SHORT[Number(month.slice(5, 7)) - 1];
-  return s > e ? `Semana ${week}` : `Semana ${week} · ${s}–${e} ${short}`;
+function addDays(dateStr, n) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return todayStr(new Date(y, m - 1, d + n));
+}
+
+/** "Semana 1 · 1–7 dic", o "Semana 1 · 25 nov – 1 dic" si la semana cruza de mes. */
+export function weekLabel(month, week, startDay = 1) {
+  const a = addDays(periodStart(month, startDay), (week - 1) * 7);
+  const end = periodEnd(month, startDay);
+  const b = week === 5 ? end : addDays(a, 6);
+  if (a > end) return `Semana ${week}`;
+  if (monthOf(a) === monthOf(b)) return `Semana ${week} · ${dayOf(a)}–${shortDate(b)}`;
+  return `Semana ${week} · ${shortDate(a)} – ${shortDate(b)}`;
 }
 
 export function purchasesInMonth(purchases, month) {
   return purchases.filter((p) => monthOf(p.date) === month);
 }
 
-export function weekTotals(purchases, month) {
+export function weekTotals(purchases, month, startDay = 1) {
   const weeks = [0, 0, 0, 0, 0];
-  for (const p of purchasesInMonth(purchases, month)) weeks[weekOfDay(dayOf(p.date)) - 1] += p.amount;
+  for (const p of purchasesInPeriod(purchases, month, startDay)) weeks[weekOfDate(p.date, month, startDay) - 1] += p.amount;
   return weeks;
 }
 
@@ -219,24 +317,25 @@ export function totalsByCategory(purchases, categories) {
 // ---------- Resumen del mes (pestaña Disponible) ----------
 
 export function monthSummary(state, today) {
+  const startDay = validStartDay(state.startDay);
   const budget = monthBudget(state);
-  const spent = sumAmounts(purchasesInMonth(state.purchases, state.month));
+  const spent = sumAmounts(purchasesInPeriod(state.purchases, state.month, startDay));
   const available = budget - spent;
-  const dim = daysInMonth(state.month);
-  const todayMonth = monthOf(today);
-  const ended = todayMonth > state.month;
+  const start = periodStart(state.month, startDay);
+  const len = periodLength(state.month, startDay);
+  const ended = today > periodEnd(state.month, startDay);
   let perDay = null;
   let pace = null;
   if (!ended) {
-    const day = todayMonth === state.month ? dayOf(today) : 0;
-    const daysLeft = dim - Math.max(day, 1) + 1;
+    const day = today >= start ? daysBetween(start, today) + 1 : 0; // día del periodo (1 = primer día)
+    const daysLeft = len - Math.max(day, 1) + 1;
     perDay = available > 0 ? Math.round(available / daysLeft) : 0;
     if (day > 0) {
-      const expected = Math.round((budget * day) / dim);
+      const expected = Math.round((budget * day) / len);
       pace = expected - spent; // positivo = por debajo del ritmo
     }
   }
-  return { budget, spent, available, perDay, pace, ended, daysInMonth: dim };
+  return { budget, spent, available, perDay, pace, ended, daysInMonth: len };
 }
 
 // ---------- Frecuentes ----------
@@ -265,16 +364,19 @@ export function visibleQuickAdds(quickAdds, today, max = 6) {
 
 // ---------- Reiniciar mes ----------
 
-/** Lo que se guardaría al cerrar el mes abierto. */
+/** Lo que se guardaría al cerrar el periodo abierto. */
 export function monthRecord(state, now = new Date()) {
-  const closed = state.purchases.filter((p) => monthOf(p.date) <= state.month);
+  const startDay = validStartDay(state.startDay);
+  const start = periodStart(state.month, startDay);
+  const end = periodEnd(state.month, startDay);
+  const closed = state.purchases.filter((p) => p.date <= end);
   const weeks = [0, 0, 0, 0, 0];
-  for (const p of closed) {
-    if (monthOf(p.date) === state.month) weeks[weekOfDay(dayOf(p.date)) - 1] += p.amount;
-    else weeks[0] += p.amount; // fechas anteriores al mes (raro): cuentan en la semana 1
-  }
+  // Fechas anteriores al periodo (raro) cuentan en la semana 1.
+  for (const p of closed) weeks[weekOfDate(p.date, state.month, startDay) - 1] += p.amount;
   return {
     month: state.month,
+    start,
+    end,
     weeks,
     total: sumAmounts(closed),
     count: closed.length,
@@ -286,21 +388,30 @@ export function monthRecord(state, now = new Date()) {
   };
 }
 
-/** Cierra el mes: guarda el resumen, borra sus compras y abre el mes siguiente (o el de hoy). */
+/** Cierra el periodo: guarda el resumen, borra sus compras y abre el siguiente (o el de hoy). */
 export function closeMonth(state, today, now = new Date()) {
+  const startDay = validStartDay(state.startDay);
   const record = monthRecord(state, now);
   const history = state.history.filter((h) => h.month !== state.month);
   history.push(record);
   history.sort((a, b) => a.month.localeCompare(b.month));
   const next = nextMonth(state.month);
-  const todayMonth = monthOf(today);
+  const todayPeriod = periodOf(today, startDay);
   return {
     ...state,
-    month: todayMonth > next ? todayMonth : next,
-    purchases: state.purchases.filter((p) => monthOf(p.date) > state.month),
+    month: todayPeriod > next ? todayPeriod : next,
+    purchases: state.purchases.filter((p) => p.date > record.end),
     history,
   };
 }
+
+/** Día de inicio con que se cerró un periodo guardado (los cierres viejos no lo tienen: mes calendario). */
+export const recordStartDay = (record) => (record.start ? dayOf(record.start) : 1);
+
+/** "noviembre" o "noviembre–diciembre" */
+export const recordName = (record) => periodName(record.month, recordStartDay(record));
+
+export const recordLabel = (record) => periodLabel(record.month, recordStartDay(record));
 
 /** Promedio por semana de los meses guardados. */
 export function averageWeeks(history) {

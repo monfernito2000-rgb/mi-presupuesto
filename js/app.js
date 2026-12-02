@@ -1,5 +1,5 @@
 // Arranque, estado global, navegación entre pestañas y render.
-import { todayStr, monthLabel, setCurrency } from './calc.js';
+import { todayStr, periodLabel, setCurrency } from './calc.js';
 import * as store from './store.js';
 import { toast, openConfirm, closeLayer, downloadText, esc, icons } from './ui.js';
 import * as disponible from './views/disponible.js';
@@ -125,7 +125,7 @@ function tryImport(text) {
   } catch (e) {
     return e.message;
   }
-  const summary = `${monthLabel(data.month)} · ${data.salaryLines.length} líneas de sueldo, ${data.fixed.length} gastos fijos, ${data.purchases.length} compras, ${data.history.length} meses guardados.`;
+  const summary = `${periodLabel(data.month, data.startDay)} · ${data.salaryLines.length} líneas de sueldo, ${data.fixed.length} gastos fijos, ${data.purchases.length} compras, ${data.history.length} meses guardados.`;
   const apply = () => {
     closeLayer();
     ctx.replace(data, { message: 'Respaldo importado' });

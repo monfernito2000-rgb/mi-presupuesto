@@ -4,6 +4,8 @@ import {
   monthly, netSalary, monthIncome, monthFixed, leftAfterFixed, monthBudget, weekOfDay, weekRange,
   closeMonth, parseAmount, formatMoney, monthSummary, todayStr, updateQuickAdds, visibleQuickAdds,
   daysInMonth, weekTotals, salaryForMonth, receivedFor, setCurrency, currencySymbol,
+  periodStart, periodEnd, periodOf, periodLabel, periodName, periodShort, periodLength, weekOfDate, weekLabel,
+  changeStartDay, validStartDay, recordLabel,
 } from '../js/calc.js';
 import { normalize } from '../js/store.js';
 
@@ -213,7 +215,7 @@ test('cierre de mes guarda lo que quedaba con el pago anotado', () => {
 test('migración de datos v1 a v2 y validación del pago', () => {
   const v1 = { version: 1, month: '2026-11', salaryLines: [{ name: 'x', amount: 100, sign: 1 }] };
   const st = normalize(v1, '2026-11-26');
-  assert.equal(st.version, 3);
+  assert.equal(st.version, 4);
   assert.equal(st.currency, 'EUR');
   assert.deepEqual(st.received, {});
   assert.deepEqual(normalize({ version: 2, received: { '2026-11': 1234 } }).received, { '2026-11': 1234 });
@@ -241,4 +243,123 @@ test('moneda en los datos: v2 migra a euro y se valida', () => {
   assert.equal(normalize({ version: 2, received: {} }).currency, 'EUR');
   assert.equal(normalize({ version: 3, currency: 'CLP' }).currency, 'CLP');
   assert.equal(normalize({ version: 3, currency: 'ARS' }).currency, 'EUR');
+});
+
+// ---------- Periodo con día de inicio (sueldo que llega antes de fin de mes) ----------
+
+test('periodo con día de inicio 25: del 25 nov al 24 dic', () => {
+  assert.equal(periodStart('2026-11', 25), '2026-11-25');
+  assert.equal(periodEnd('2026-11', 25), '2026-12-24');
+  assert.equal(periodLength('2026-11', 25), 30);
+  assert.equal(periodLabel('2026-11', 25), 'Noviembre – Diciembre 2026');
+  assert.equal(periodLabel('2026-12', 25), 'Diciembre 2026 – Enero 2027');
+  assert.equal(periodName('2026-11', 25), 'noviembre–diciembre');
+  assert.equal(periodShort('2026-11', 25), 'Nov–dic');
+  // Con día 1 es el mes calendario, como siempre.
+  assert.equal(periodEnd('2026-12', 1), '2026-12-31');
+  assert.equal(periodLabel('2026-12', 1), 'Diciembre 2026');
+  assert.equal(periodName('2026-12'), 'diciembre');
+});
+
+test('a qué periodo pertenece una fecha', () => {
+  assert.equal(periodOf('2026-12-01', 25), '2026-11');
+  assert.equal(periodOf('2026-12-24', 25), '2026-11');
+  assert.equal(periodOf('2026-12-25', 25), '2026-12');
+  assert.equal(periodOf('2027-01-10', 25), '2026-12');
+  assert.equal(periodOf('2026-12-31', 1), '2026-12');
+});
+
+test('día de inicio inválido vuelve a 1', () => {
+  assert.equal(validStartDay(25), 25);
+  assert.equal(validStartDay(29), 1);
+  assert.equal(validStartDay(0), 1);
+  assert.equal(validStartDay('25'), 1);
+  assert.equal(validStartDay(undefined), 1);
+});
+
+test('semanas del periodo cuentan desde el día de inicio', () => {
+  assert.equal(weekOfDate('2026-11-25', '2026-11', 25), 1);
+  assert.equal(weekOfDate('2026-12-01', '2026-11', 25), 1);
+  assert.equal(weekOfDate('2026-12-02', '2026-11', 25), 2);
+  assert.equal(weekOfDate('2026-12-23', '2026-11', 25), 5);
+  assert.equal(weekOfDate('2026-11-10', '2026-11', 25), 1); // antes del periodo: semana 1
+  assert.equal(weekLabel('2026-11', 1, 25), 'Semana 1 · 25 nov – 1 dic');
+  assert.equal(weekLabel('2026-11', 2, 25), 'Semana 2 · 2–8 dic');
+  assert.equal(weekLabel('2026-11', 5, 25), 'Semana 5 · 23–24 dic');
+  assert.equal(weekLabel('2026-12', 1), 'Semana 1 · 1–7 dic');
+  assert.equal(weekLabel('2027-02', 5), 'Semana 5'); // febrero de 28 días
+});
+
+test('el 1 de diciembre no pide reiniciar si el periodo empieza el 25', () => {
+  const s = { ...sample(), month: '2026-11', startDay: 25 };
+  s.purchases = [
+    { id: 'a', name: 'Súper', amount: 3000, categoryId: 'c1', date: '2026-11-26' },
+    { id: 'b', name: 'Café', amount: 1000, categoryId: 'c2', date: '2026-12-01' },
+    { id: 'c', name: 'Otro mes', amount: 500, categoryId: 'c1', date: '2026-12-26' },
+  ];
+  const sum = monthSummary(s, '2026-12-01');
+  assert.equal(sum.ended, false);
+  assert.equal(sum.spent, 4000); // la compra del 26 dic es del periodo siguiente
+  assert.equal(sum.daysInMonth, 30);
+  assert.equal(sum.perDay, Math.round((sum.budget - 4000) / 24)); // quedan 24 días contando hoy (1–24 dic)
+  assert.equal(monthSummary(s, '2026-12-25').ended, true);
+  assert.deepEqual(weekTotals(s.purchases, '2026-11', 25), [4000, 0, 0, 0, 0]);
+});
+
+test('reiniciar un periodo del 25 al 24', () => {
+  const s = { ...sample(), month: '2026-11', startDay: 25 };
+  s.purchases = [
+    { id: 'a', name: 'Súper', amount: 3000, categoryId: 'c1', date: '2026-11-26' },
+    { id: 'b', name: 'Café', amount: 1000, categoryId: 'c2', date: '2026-12-24' },
+    { id: 'c', name: 'Siguiente', amount: 500, categoryId: 'c1', date: '2026-12-25' },
+  ];
+  const out = closeMonth(s, '2026-12-26', new Date('2026-12-26T10:00:00'));
+  assert.equal(out.month, '2026-12');
+  assert.deepEqual(out.purchases.map((p) => p.id), ['c']);
+  const rec = out.history[0];
+  assert.equal(rec.start, '2026-11-25');
+  assert.equal(rec.end, '2026-12-24');
+  assert.equal(rec.total, 4000);
+  assert.deepEqual(rec.weeks, [3000, 0, 0, 0, 1000]);
+  assert.equal(recordLabel(rec), 'Noviembre – Diciembre 2026');
+  assert.equal(recordLabel({ month: '2026-10' }), 'Octubre 2026'); // cierres viejos: mes calendario
+  // Cierre atrasado: salta al periodo de hoy.
+  assert.equal(closeMonth(s, '2027-02-03').month, '2027-01');
+});
+
+test('cambiar el día de inicio', () => {
+  // Caso real: mes de noviembre abierto, ya es 1 de diciembre y el sueldo llegó el 25 de noviembre.
+  const s = { ...sample(), month: '2026-11', startDay: 1, received: { '2026-11': 190000 } };
+  const a = changeStartDay(s, 25, '2026-12-01');
+  assert.equal(a.startDay, 25);
+  assert.equal(a.month, '2026-11');
+  assert.equal(monthSummary(a, '2026-12-01').ended, false);
+  assert.equal(a.received['2026-11'], 190000);
+
+  // Mes de diciembre en curso: pasa al periodo que contiene hoy y se lleva el pago anotado.
+  const b = changeStartDay({ ...s, month: '2026-12', received: { '2026-12': 180000 } }, 25, '2026-12-10');
+  assert.equal(b.month, '2026-11');
+  assert.deepEqual(b.received, { '2026-11': 180000 });
+
+  // Si ese periodo ya está en el historial, no lo pisa.
+  const c = changeStartDay({ ...s, month: '2026-12', history: [{ month: '2026-11', weeks: [0, 0, 0, 0, 0] }] }, 25, '2026-12-10');
+  assert.equal(c.month, '2026-12');
+
+  // Volver a 1.
+  const d = changeStartDay(b, 1, '2026-12-10');
+  assert.equal(d.month, '2026-12');
+  assert.deepEqual(d.received, { '2026-12': 180000 });
+  assert.equal(changeStartDay(s, 40, '2026-12-01').startDay, 1);
+});
+
+test('migración a v4: día de inicio 1 y respaldos viejos siguen sirviendo', () => {
+  const v3 = normalize({ version: 3, month: '2026-11', currency: 'EUR', history: [{ month: '2026-10', weeks: [1, 2, 3, 4, 5] }] });
+  assert.equal(v3.version, 4);
+  assert.equal(v3.startDay, 1);
+  assert.equal(v3.history[0].start, undefined);
+  const v4 = normalize({ version: 4, month: '2026-11', startDay: 25, history: [{ month: '2026-10', start: '2026-10-25', end: '2026-11-24', weeks: [] }] });
+  assert.equal(v4.startDay, 25);
+  assert.equal(v4.history[0].start, '2026-10-25');
+  assert.equal(normalize({ version: 4, startDay: 31 }).startDay, 1);
+  assert.equal(normalize({ version: 4, startDay: 25 }, '2026-12-01').month, '2026-11'); // sin mes: el periodo de hoy
 });

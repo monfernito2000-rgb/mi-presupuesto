@@ -76,6 +76,7 @@ main {
 }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .eyebrow { font-size: 0.8rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.eyebrow-sub { display: block; font-weight: 500; letter-spacing: 0.04em; }
 .muted { color: var(--muted); }
 .small { font-size: 0.875rem; }
 .good { color: var(--good); }
