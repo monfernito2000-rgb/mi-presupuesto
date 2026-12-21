@@ -2,7 +2,7 @@
 import {
   formatMoney, monthSummary, monthName, monthOf, dayLabel, categoryName,
   updateQuickAdds, visibleQuickAdds, parseAmount, formatAmountInput, receivedFor, currencySymbol,
-  periodLabel, periodName, periodStart, periodRangeText, dateLong, validStartDay,
+  periodLabel, periodName, periodStart, periodRangeText, dateLong, validStartDay, weekSummary, weekLabel,
 } from '../calc.js';
 import { newId } from '../store.js';
 import { esc, icons } from '../ui.js';
@@ -30,7 +30,6 @@ export function render(root, ctx) {
   const s = ctx.state;
   const today = ctx.today();
   const sum = monthSummary(s, today);
-  const over = sum.available < 0;
   const pct = sum.budget > 0 ? Math.min(100, (sum.spent / sum.budget) * 100) : sum.spent > 0 ? 100 : 0;
   const catId = s.categories.some((c) => c.id === s.lastCategoryId) ? s.lastCategoryId : s.categories[0]?.id;
   const startDay = validStartDay(s.startDay);
@@ -42,13 +41,24 @@ export function render(root, ctx) {
   const quick = visibleQuickAdds(s.quickAdds, today);
   const recent = sortPurchases(s.purchases).slice(0, 5);
 
+  // El contador grande muestra la semana; el mes completo queda debajo, más chico.
+  const wk = sum.budget > 0 ? weekSummary(s, today) : null;
+  const shown = wk ? wk.available : sum.available;
+  const over = shown < 0;
+  const monthOver = sum.available < 0;
+  const ofWeek = (wk && wk.budget > 0) ? Math.min(100, (wk.spent / wk.budget) * 100) : wk?.spent > 0 ? 100 : 0;
+  const bar = wk ? ofWeek : pct;
+  const label = wk ? (over ? 'Esta semana te pasaste por' : 'Te quedan esta semana') : (over ? 'Te pasaste por' : 'Te quedan');
+
   let paceText = '';
-  if (sum.pace != null && sum.budget > 0) {
+  if (!wk && sum.pace != null && sum.budget > 0) {
     paceText = sum.pace >= 0
       ? `vas ${formatMoney(sum.pace)} por debajo de tu ritmo`
       : `vas ${formatMoney(-sum.pace)} por encima de tu ritmo`;
   }
-  const perDayText = sum.perDay != null && sum.available > 0 ? `≈ ${formatMoney(sum.perDay)} por día` : '';
+  let perDayText = '';
+  if (wk && wk.available > 0) perDayText = wk.daysLeft > 1 ? `≈ ${formatMoney(Math.round(wk.available / wk.daysLeft))} por día hasta el ${dateLong(wk.to)}` : 'para hoy, último día de la semana';
+  else if (!wk && sum.perDay != null && sum.available > 0) perDayText = `≈ ${formatMoney(sum.perDay)} por día`;
   const sub = [perDayText, paceText].filter(Boolean).join(' · ');
 
   root.innerHTML = `
@@ -61,13 +71,19 @@ export function render(root, ctx) {
           ${startDay === 1 ? `<p class="small">¿Tu sueldo llega antes de fin de mes?
             <button type="button" class="link" data-act="go-start-day">Cambiar el día en que empieza tu mes</button></p>` : ''}
         </div>` : ''}
-      <p class="hero-label" id="hero-label">${over ? 'Te pasaste por' : 'Te quedan'}</p>
-      <p class="hero-amount" aria-live="polite">${formatMoney(Math.abs(sum.available))}</p>
-      <div class="progress ${over ? 'over' : ''}" role="progressbar" aria-label="Gastado del presupuesto" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}">
-        <span style="width:${pct}%"></span>
+      ${wk ? `<p class="week-tag">${esc(weekLabel(s.month, wk.week, startDay))}</p>` : ''}
+      <p class="hero-label" id="hero-label">${label}</p>
+      <p class="hero-amount" aria-live="polite">${formatMoney(Math.abs(shown))}</p>
+      <div class="progress ${over ? 'over' : ''}" role="progressbar" aria-label="${wk ? 'Gastado del presupuesto de la semana' : 'Gastado del presupuesto'}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(bar)}">
+        <span style="width:${bar}%"></span>
       </div>
-      <p class="progress-text"><strong>${formatMoney(sum.spent, { symbol: false })}</strong> de ${formatMoney(sum.budget)}</p>
-      ${sub ? `<p class="muted pace ${sum.pace != null && sum.pace < 0 ? 'bad' : ''}">${esc(sub)}</p>` : ''}
+      ${wk ? `
+        <p class="progress-text"><strong>${formatMoney(wk.spent, { symbol: false })}</strong> de ${formatMoney(wk.budget)} para esta semana</p>
+        ${sub ? `<p class="muted pace">${esc(sub)}</p>` : ''}
+        <p class="month-line ${monthOver ? 'bad' : ''}">${monthOver ? `En ${unit} te pasaste por` : `En ${unit} te quedan`}
+          <strong>${formatMoney(Math.abs(sum.available))}</strong> de ${formatMoney(sum.budget)}</p>` : `
+        <p class="progress-text"><strong>${formatMoney(sum.spent, { symbol: false })}</strong> de ${formatMoney(sum.budget)}</p>
+        ${sub ? `<p class="muted pace ${sum.pace != null && sum.pace < 0 ? 'bad' : ''}">${esc(sub)}</p>` : ''}`}
       ${!sum.ended && s.salaryLines.length && receivedFor(s) == null ? `
         <p class="pay-hint small">Calculado con tu sueldo habitual.
           <button type="button" class="link" data-act="go-pay">Anotar el pago de ${esc(pName)}</button></p>` : ''}
@@ -139,7 +155,7 @@ export function render(root, ctx) {
     </section>`;
 
   // Anuncio para lectores de pantalla cuando cambia el monto.
-  const live = `${over ? 'Te pasaste por' : 'Te quedan'} ${formatMoney(Math.abs(sum.available))}`;
+  const live = `${label} ${formatMoney(Math.abs(shown))}`;
   if (lastAnnounced !== null && lastAnnounced !== live) document.getElementById('sr-live').textContent = live;
   lastAnnounced = live;
 

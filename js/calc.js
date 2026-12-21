@@ -338,6 +338,34 @@ export function monthSummary(state, today) {
   return { budget, spent, available, perDay, pace, ended, daysInMonth: len };
 }
 
+// ---------- Presupuesto de la semana ----------
+
+/**
+ * Cuánto puedo gastar en la semana de hoy (semanas de 7 días desde el inicio del periodo; la 5 es el resto).
+ * Lo que quedaba al empezar la semana se reparte por igual entre los días que faltan del periodo,
+ * así que si una semana gasto de más, las siguientes bajan, y si gasto de menos, suben.
+ * Devuelve null si el periodo ya terminó.
+ */
+export function weekSummary(state, today) {
+  const startDay = validStartDay(state.startDay);
+  const start = periodStart(state.month, startDay);
+  const end = periodEnd(state.month, startDay);
+  if (today > end) return null;
+  const len = periodLength(state.month, startDay);
+  const week = today < start ? 1 : weekOfDate(today, state.month, startDay);
+  const from = addDays(start, (week - 1) * 7);
+  const to = week === 5 || addDays(from, 6) > end ? end : addDays(from, 6);
+  const daysFromWeekStart = len - (week - 1) * 7; // días que quedaban del periodo al empezar la semana
+  const weekDays = daysBetween(from, to) + 1;
+  const purchases = purchasesInPeriod(state.purchases, state.month, startDay);
+  const spentBefore = sumAmounts(purchases.filter((p) => p.date < from));
+  const spent = sumAmounts(purchases.filter((p) => p.date >= from && p.date <= to));
+  const leftAtWeekStart = monthBudget(state) - spentBefore;
+  const budget = leftAtWeekStart > 0 ? Math.round((leftAtWeekStart * weekDays) / daysFromWeekStart) : 0;
+  const daysLeft = daysBetween(today < from ? from : today, to) + 1; // contando hoy
+  return { week, from, to, budget, spent, available: budget - spent, daysLeft };
+}
+
 // ---------- Frecuentes ----------
 
 const sameQuick = (q, p) =>
