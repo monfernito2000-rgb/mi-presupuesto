@@ -5,7 +5,7 @@ import {
   closeMonth, parseAmount, formatMoney, monthSummary, todayStr, updateQuickAdds, visibleQuickAdds,
   daysInMonth, weekTotals, salaryForMonth, receivedFor, setCurrency, currencySymbol,
   periodStart, periodEnd, periodOf, periodLabel, periodName, periodShort, periodLength, weekOfDate, weekLabel,
-  changeStartDay, validStartDay, recordLabel,
+  changeStartDay, validStartDay, recordLabel, weekSummary,
 } from '../js/calc.js';
 import { normalize } from '../js/store.js';
 
@@ -362,4 +362,37 @@ test('migración a v4: día de inicio 1 y respaldos viejos siguen sirviendo', ()
   assert.equal(v4.history[0].start, '2026-10-25');
   assert.equal(normalize({ version: 4, startDay: 31 }).startDay, 1);
   assert.equal(normalize({ version: 4, startDay: 25 }, '2026-12-01').month, '2026-11'); // sin mes: el periodo de hoy
+});
+
+test('presupuesto de la semana: reparte lo que queda entre los días que faltan', () => {
+  const s = sample(); // presupuesto 596,67 €, diciembre tiene 31 días
+  let w = weekSummary(s, '2026-12-03');
+  assert.deepEqual([w.week, w.from, w.to, w.daysLeft], [1, '2026-12-01', '2026-12-07', 5]);
+  assert.equal(w.budget, 13473); // 596,67 × 7 / 31
+  s.purchases = [
+    { id: 'a', name: 'x', amount: 15000, categoryId: 'c1', date: '2026-12-05' },
+    { id: 'b', name: 'y', amount: 2000, categoryId: 'c1', date: '2026-12-09' },
+  ];
+  w = weekSummary(s, '2026-12-10');
+  assert.equal(w.week, 2);
+  assert.equal(w.budget, 13028); // (596,67 − 150) × 7 / 24: la semana 1 me pasé, esta semana baja
+  assert.equal(w.spent, 2000);
+  assert.equal(w.available, 11028);
+  // Semana 5 (29–31): todo lo que queda.
+  w = weekSummary(s, '2026-12-30');
+  assert.deepEqual([w.week, w.from, w.to, w.budget, w.daysLeft], [5, '2026-12-29', '2026-12-31', 42667, 2]);
+  // Si ya no queda nada, la semana es 0 y lo gastado cuenta como pasarse.
+  s.purchases.push({ id: 'c', name: 'z', amount: 70000, categoryId: 'c1', date: '2026-12-12' });
+  w = weekSummary(s, '2026-12-16');
+  assert.equal(w.budget, 0);
+  assert.equal(weekSummary(s, '2027-01-02'), null);
+});
+
+test('presupuesto de la semana con periodo que empieza el 25', () => {
+  const s = { ...sample(), month: '2026-11', startDay: 25 }; // 25 nov – 24 dic, 30 días
+  const w = weekSummary(s, '2026-12-21');
+  assert.deepEqual([w.week, w.from, w.to, w.budget], [4, '2026-12-16', '2026-12-22', Math.round((59667 * 7) / 9)]);
+  const last = weekSummary(s, '2026-12-24');
+  assert.deepEqual([last.week, last.from, last.to, last.daysLeft], [5, '2026-12-23', '2026-12-24', 1]);
+  assert.equal(weekSummary(s, '2026-11-20').week, 1); // antes del periodo: semana 1
 });

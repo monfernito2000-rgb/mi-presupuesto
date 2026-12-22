@@ -97,6 +97,7 @@ Cálculos (todos en `calc.js`, como funciones puras):
 - **Presupuesto del mes** = te queda para el mes − `savingsGoal`.
 - **Gastado** = suma de las compras con fecha dentro del periodo abierto (del día de inicio al día anterior del mes siguiente).
 - **Disponible** = presupuesto del mes − gastado.
+- **Presupuesto de la semana** (agregado después): al empezar cada semana del periodo, lo que queda del mes se reparte por igual entre los días que faltan: `queda al empezar la semana × días de la semana / días que faltan del periodo`. Si una semana gasto de más, las siguientes bajan; si gasto de menos, suben. La semana 5 se lleva todo lo que queda. El contador grande de Disponible muestra lo que me queda esta semana; debajo, lo que queda del mes.
 
 ## 5. Pestaña 1: Disponible
 
