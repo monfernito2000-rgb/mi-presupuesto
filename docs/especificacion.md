@@ -97,7 +97,8 @@ Cálculos (todos en `calc.js`, como funciones puras):
 - **Presupuesto del mes** = te queda para el mes − `savingsGoal`.
 - **Gastado** = suma de las compras con fecha dentro del periodo abierto (del día de inicio al día anterior del mes siguiente).
 - **Disponible** = presupuesto del mes − gastado.
-- **Presupuesto de la semana** (agregado después): al empezar cada semana del periodo, lo que queda del mes se reparte por igual entre los días que faltan: `queda al empezar la semana × días de la semana / días que faltan del periodo`. Si una semana gasto de más, las siguientes bajan; si gasto de menos, suben. La semana 5 se lleva todo lo que queda. El contador grande de Disponible muestra lo que me queda esta semana; debajo, lo que queda del mes.
+- **Presupuesto de la semana** (agregado después): el presupuesto del periodo se reparte entre las semanas según sus días (`presupuesto × días hasta el fin de la semana / días del periodo`, redondeado de forma que las semanas sumen exacto; la semana 5 tiene de 1 a 3 días). El contador grande de Disponible muestra lo que me queda esta semana, **con signo negativo** si me pasé (−12,30 €, en rojo); debajo, lo que queda del mes.
+- **Excedente acumulado** (agregado después): al terminar cada semana, lo que me sobró se suma y lo que me pasé se resta. Es un solo saldo que pasa de un periodo a otro (`surplus` en los datos, v5) y puede quedar negativo. Al reiniciar el periodo se guarda lo que dejó (presupuesto − gastado) en el historial y en el saldo. Si en la semana en curso ya me pasé, ese exceso se resta del excedente en el momento; lo que sobre se suma al terminar la semana. Empezó a contar desde el periodo abierto cuando se agregó.
 
 ## 5. Pestaña 1: Disponible
 

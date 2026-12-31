@@ -250,7 +250,7 @@ function historyList(s) {
             <ul class="mini">${h.weeks.map((v, i) => `<li><span>${esc(weekLabel(h.month, i + 1, recordStartDay(h)))}</span><span>${formatMoney(v)}</span></li>`).join('')}</ul>
             <h4>Por categoría</h4>
             <ul class="mini">${cats.length ? cats.map(([n, v]) => `<li><span>${esc(n)}</span><span>${formatMoney(v)}</span></li>`).join('') : '<li><span class="muted">Sin compras</span></li>'}</ul>
-            <p class="muted small">${h.count} ${h.count === 1 ? 'compra' : 'compras'} · meta de ahorro ${formatMoney(h.savingsGoal)}</p>
+            <p class="muted small">${h.count} ${h.count === 1 ? 'compra' : 'compras'} · meta de ahorro ${formatMoney(h.savingsGoal)}${Number.isInteger(h.surplus) ? ` · excedente ${h.surplus > 0 ? '+' : ''}${formatMoney(h.surplus)}` : ''}</p>
           </div>
         </details></li>`;
       }).join('')}</ul>
