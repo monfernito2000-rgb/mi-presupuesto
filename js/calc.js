@@ -338,32 +338,64 @@ export function monthSummary(state, today) {
   return { budget, spent, available, perDay, pace, ended, daysInMonth: len };
 }
 
-// ---------- Presupuesto de la semana ----------
+// ---------- Presupuesto de la semana y excedente ----------
+
+/** Gasto por semana del periodo (compras con fecha anterior al periodo cuentan en la semana 1, como al cerrar). */
+function periodWeekSpent(state) {
+  const startDay = validStartDay(state.startDay);
+  const end = periodEnd(state.month, startDay);
+  const weeks = [0, 0, 0, 0, 0];
+  for (const p of state.purchases) if (p.date <= end) weeks[weekOfDate(p.date, state.month, startDay) - 1] += p.amount;
+  return weeks;
+}
 
 /**
- * Cuánto puedo gastar en la semana de hoy (semanas de 7 días desde el inicio del periodo; la 5 es el resto).
- * Lo que quedaba al empezar la semana se reparte por igual entre los días que faltan del periodo,
- * así que si una semana gasto de más, las siguientes bajan, y si gasto de menos, suben.
+ * Las semanas del periodo con lo que me toca gastar en cada una: el presupuesto del periodo repartido
+ * según los días de cada semana (la 5 tiene de 1 a 3 días). Las semanas suman exactamente el presupuesto.
+ */
+export function weekPlan(month, startDay, budget) {
+  const start = periodStart(month, startDay);
+  const end = periodEnd(month, startDay);
+  const len = periodLength(month, startDay);
+  const weeks = [];
+  let prev = 0;
+  for (let w = 1; w <= 5; w++) {
+    const from = addDays(start, (w - 1) * 7);
+    if (from > end) break;
+    const to = w === 5 || addDays(from, 6) > end ? end : addDays(from, 6);
+    const cum = Math.round((Math.max(0, budget) * (daysBetween(start, to) + 1)) / len);
+    weeks.push({ week: w, from, to, budget: cum - prev });
+    prev = cum;
+  }
+  return weeks;
+}
+
+/**
+ * La semana de hoy: lo que me toca, lo que llevo gastado y lo que me queda (negativo si me pasé).
  * Devuelve null si el periodo ya terminó.
  */
 export function weekSummary(state, today) {
   const startDay = validStartDay(state.startDay);
-  const start = periodStart(state.month, startDay);
-  const end = periodEnd(state.month, startDay);
-  if (today > end) return null;
-  const len = periodLength(state.month, startDay);
-  const week = today < start ? 1 : weekOfDate(today, state.month, startDay);
-  const from = addDays(start, (week - 1) * 7);
-  const to = week === 5 || addDays(from, 6) > end ? end : addDays(from, 6);
-  const daysFromWeekStart = len - (week - 1) * 7; // días que quedaban del periodo al empezar la semana
-  const weekDays = daysBetween(from, to) + 1;
-  const purchases = purchasesInPeriod(state.purchases, state.month, startDay);
-  const spentBefore = sumAmounts(purchases.filter((p) => p.date < from));
-  const spent = sumAmounts(purchases.filter((p) => p.date >= from && p.date <= to));
-  const leftAtWeekStart = monthBudget(state) - spentBefore;
-  const budget = leftAtWeekStart > 0 ? Math.round((leftAtWeekStart * weekDays) / daysFromWeekStart) : 0;
-  const daysLeft = daysBetween(today < from ? from : today, to) + 1; // contando hoy
-  return { week, from, to, budget, spent, available: budget - spent, daysLeft };
+  if (today > periodEnd(state.month, startDay)) return null;
+  const plan = weekPlan(state.month, startDay, monthBudget(state));
+  const w = plan.find((x) => today <= x.to) || plan[0];
+  const spent = periodWeekSpent(state)[w.week - 1];
+  const daysLeft = daysBetween(today < w.from ? w.from : today, w.to) + 1; // contando hoy
+  return { ...w, spent, available: w.budget - spent, daysLeft };
+}
+
+/** Excedente que dejan las semanas ya terminadas del periodo abierto (lo que sobró menos lo que me pasé). */
+export function periodSurplus(state, today) {
+  const startDay = validStartDay(state.startDay);
+  const spent = periodWeekSpent(state);
+  return weekPlan(state.month, startDay, monthBudget(state))
+    .filter((w) => w.to < today)
+    .reduce((sum, w) => sum + w.budget - spent[w.week - 1], 0);
+}
+
+/** Excedente acumulado: lo guardado de periodos cerrados más las semanas terminadas de este. Puede ser negativo. */
+export function totalSurplus(state, today) {
+  return (Number.isInteger(state.surplus) ? state.surplus : 0) + periodSurplus(state, today);
 }
 
 // ---------- Frecuentes ----------
@@ -412,6 +444,7 @@ export function monthRecord(state, now = new Date()) {
     budget: monthBudget(state),
     savingsGoal: state.savingsGoal || 0,
     leftAfterFixed: leftAfterFixed(state),
+    surplus: monthBudget(state) - sumAmounts(closed), // las semanas suman el presupuesto
     closedAt: now.toISOString(),
   };
 }
@@ -430,6 +463,7 @@ export function closeMonth(state, today, now = new Date()) {
     month: todayPeriod > next ? todayPeriod : next,
     purchases: state.purchases.filter((p) => p.date > record.end),
     history,
+    surplus: (Number.isInteger(state.surplus) ? state.surplus : 0) + record.surplus,
   };
 }
 

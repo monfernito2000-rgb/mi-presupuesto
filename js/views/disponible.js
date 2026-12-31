@@ -2,7 +2,7 @@
 import {
   formatMoney, monthSummary, monthName, monthOf, dayLabel, categoryName,
   updateQuickAdds, visibleQuickAdds, parseAmount, formatAmountInput, receivedFor, currencySymbol,
-  periodLabel, periodName, periodStart, periodRangeText, dateLong, validStartDay, weekSummary, weekLabel,
+  periodLabel, periodName, periodStart, periodRangeText, dateLong, validStartDay, weekSummary, weekLabel, totalSurplus,
 } from '../calc.js';
 import { newId } from '../store.js';
 import { esc, icons } from '../ui.js';
@@ -48,7 +48,10 @@ export function render(root, ctx) {
   const monthOver = sum.available < 0;
   const ofWeek = (wk && wk.budget > 0) ? Math.min(100, (wk.spent / wk.budget) * 100) : wk?.spent > 0 ? 100 : 0;
   const bar = wk ? ofWeek : pct;
-  const label = wk ? (over ? 'Esta semana te pasaste por' : 'Te quedan esta semana') : (over ? 'Te pasaste por' : 'Te quedan');
+  const label = wk ? 'Te quedan esta semana' : (over ? 'Te pasaste por' : 'Te quedan');
+  // En la semana el monto lleva signo (−12,30 € si me pasé); sin semana se mantiene "Te pasaste por".
+  const shownText = wk ? formatMoney(shown) : formatMoney(Math.abs(shown));
+  const surplus = wk ? totalSurplus(s, today) : null;
 
   let paceText = '';
   if (!wk && sum.pace != null && sum.budget > 0) {
@@ -73,7 +76,7 @@ export function render(root, ctx) {
         </div>` : ''}
       ${wk ? `<p class="week-tag">${esc(weekLabel(s.month, wk.week, startDay))}</p>` : ''}
       <p class="hero-label" id="hero-label">${label}</p>
-      <p class="hero-amount" aria-live="polite">${formatMoney(Math.abs(shown))}</p>
+      <p class="hero-amount" aria-live="polite">${shownText}</p>
       <div class="progress ${over ? 'over' : ''}" role="progressbar" aria-label="${wk ? 'Gastado del presupuesto de la semana' : 'Gastado del presupuesto'}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(bar)}">
         <span style="width:${bar}%"></span>
       </div>
@@ -81,7 +84,10 @@ export function render(root, ctx) {
         <p class="progress-text"><strong>${formatMoney(wk.spent, { symbol: false })}</strong> de ${formatMoney(wk.budget)} para esta semana</p>
         ${sub ? `<p class="muted pace">${esc(sub)}</p>` : ''}
         <p class="month-line ${monthOver ? 'bad' : ''}">${monthOver ? `En ${unit} te pasaste por` : `En ${unit} te quedan`}
-          <strong>${formatMoney(Math.abs(sum.available))}</strong> de ${formatMoney(sum.budget)}</p>` : `
+          <strong>${formatMoney(Math.abs(sum.available))}</strong> de ${formatMoney(sum.budget)}</p>
+        <p class="surplus-line ${surplus < 0 ? 'bad' : surplus > 0 ? 'good' : ''}"><span>Excedente acumulado</span>
+          <strong>${surplus > 0 ? '+' : ''}${formatMoney(surplus)}</strong></p>
+        <p class="muted small">Al terminar cada semana, lo que te sobró se suma y lo que te pasaste se resta.</p>` : `
         <p class="progress-text"><strong>${formatMoney(sum.spent, { symbol: false })}</strong> de ${formatMoney(sum.budget)}</p>
         ${sub ? `<p class="muted pace ${sum.pace != null && sum.pace < 0 ? 'bad' : ''}">${esc(sub)}</p>` : ''}`}
       ${!sum.ended && s.salaryLines.length && receivedFor(s) == null ? `
@@ -155,7 +161,7 @@ export function render(root, ctx) {
     </section>`;
 
   // Anuncio para lectores de pantalla cuando cambia el monto.
-  const live = `${label} ${formatMoney(Math.abs(shown))}`;
+  const live = `${label} ${shownText}`;
   if (lastAnnounced !== null && lastAnnounced !== live) document.getElementById('sr-live').textContent = live;
   lastAnnounced = live;
 

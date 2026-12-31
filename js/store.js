@@ -2,7 +2,7 @@
 import { todayStr, monthOf, CURRENCIES, validStartDay, periodOf } from './calc.js';
 
 export const STORAGE_KEY = 'mi-presupuesto:v1';
-export const CURRENT_VERSION = 4;
+export const CURRENT_VERSION = 5;
 
 export const DEFAULT_CATEGORIES = [
   'Supermercado', 'Comedor', 'Cafés y snacks', 'Salidas y ocio', 'Hogar y limpieza',
@@ -35,6 +35,7 @@ export function emptyState(today = todayStr()) {
     purchases: [],
     quickAdds: [],
     history: [],
+    surplus: 0,
   };
 }
 
@@ -46,6 +47,8 @@ const migrations = {
   2: (d) => ({ ...d, version: 3, currency: 'EUR' }),
   // v4: día en que empieza el periodo (1–28). 1 = mes calendario, como antes.
   3: (d) => ({ ...d, version: 4, startDay: 1 }),
+  // v5: excedente acumulado (lo que sobró o faltó en las semanas de los periodos cerrados). Empieza en 0.
+  4: (d) => ({ ...d, version: 5, surplus: 0 }),
 };
 
 export function migrate(data) {
@@ -112,7 +115,7 @@ export function normalize(raw, today = todayStr()) {
     return {
       month: h.month, ...(isDate(h.start) && isDate(h.end) ? { start: h.start, end: h.end } : {}), weeks, total: isInt(h.total) ? h.total : weeks.reduce((a, b) => a + b, 0), count: isInt(h.count) ? h.count : 0,
       byCategory: h.byCategory && typeof h.byCategory === 'object' ? h.byCategory : {},
-      budget: h.budget | 0, savingsGoal: h.savingsGoal | 0, leftAfterFixed: h.leftAfterFixed | 0, closedAt: h.closedAt || '',
+      budget: h.budget | 0, savingsGoal: h.savingsGoal | 0, leftAfterFixed: h.leftAfterFixed | 0, ...(isInt(h.surplus) ? { surplus: h.surplus } : {}), closedAt: h.closedAt || '',
     };
   });
 
@@ -130,6 +133,7 @@ export function normalize(raw, today = todayStr()) {
     savingsGoal: isInt(d.savingsGoal) ? d.savingsGoal : 0,
     currency: CURRENCIES[d.currency] ? d.currency : 'EUR',
     salaryLines, received, incomes, fixed, categories, purchases, quickAdds, history,
+    surplus: isInt(d.surplus) ? d.surplus : 0,
     ...(ids.has(d.lastCategoryId) ? { lastCategoryId: d.lastCategoryId } : {}),
   };
 }
