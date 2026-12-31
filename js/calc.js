@@ -393,9 +393,15 @@ export function periodSurplus(state, today) {
     .reduce((sum, w) => sum + w.budget - spent[w.week - 1], 0);
 }
 
-/** Excedente acumulado: lo guardado de periodos cerrados más las semanas terminadas de este. Puede ser negativo. */
+/**
+ * Excedente acumulado: lo guardado de periodos cerrados más las semanas terminadas de este.
+ * Si en la semana en curso ya me pasé, ese exceso se resta al tiro (lo que me sobre se suma al terminar la semana).
+ * Puede ser negativo.
+ */
 export function totalSurplus(state, today) {
-  return (Number.isInteger(state.surplus) ? state.surplus : 0) + periodSurplus(state, today);
+  const week = weekSummary(state, today);
+  const overNow = week && week.available < 0 ? week.available : 0;
+  return (Number.isInteger(state.surplus) ? state.surplus : 0) + periodSurplus(state, today) + overNow;
 }
 
 // ---------- Frecuentes ----------

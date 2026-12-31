@@ -390,6 +390,9 @@ test('semana: lo que queda puede ser negativo y el excedente suma y resta', () =
   assert.equal(periodSurplus(s, '2026-12-30'), 53893 - 17000); // semanas 1 a 4 terminadas
   s.surplus = 5000; // de periodos anteriores
   assert.equal(totalSurplus(s, '2026-12-10'), 3473);
+  assert.equal(totalSurplus(s, '2026-12-06'), 5000 - 1527); // me pasé en la semana en curso: se resta al tiro
+  s.purchases.push({ id: 'c', name: 'z', amount: 20000, categoryId: 'c1', date: '2026-12-10' });
+  assert.equal(totalSurplus(s, '2026-12-10'), 3473 - (22000 - 13473));
   assert.equal(weekSummary(s, '2027-01-02'), null);
 });
 

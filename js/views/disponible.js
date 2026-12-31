@@ -86,8 +86,7 @@ export function render(root, ctx) {
         <p class="month-line ${monthOver ? 'bad' : ''}">${monthOver ? `En ${unit} te pasaste por` : `En ${unit} te quedan`}
           <strong>${formatMoney(Math.abs(sum.available))}</strong> de ${formatMoney(sum.budget)}</p>
         <p class="surplus-line ${surplus < 0 ? 'bad' : surplus > 0 ? 'good' : ''}"><span>Excedente acumulado</span>
-          <strong>${surplus > 0 ? '+' : ''}${formatMoney(surplus)}</strong></p>
-        <p class="muted small">Al terminar cada semana, lo que te sobró se suma y lo que te pasaste se resta.</p>` : `
+          <strong>${surplus > 0 ? '+' : ''}${formatMoney(surplus)}</strong></p>` : `
         <p class="progress-text"><strong>${formatMoney(sum.spent, { symbol: false })}</strong> de ${formatMoney(sum.budget)}</p>
         ${sub ? `<p class="muted pace ${sum.pace != null && sum.pace < 0 ? 'bad' : ''}">${esc(sub)}</p>` : ''}`}
       ${!sum.ended && s.salaryLines.length && receivedFor(s) == null ? `
