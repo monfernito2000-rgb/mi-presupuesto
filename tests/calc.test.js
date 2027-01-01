@@ -5,7 +5,7 @@ import {
   closeMonth, parseAmount, formatMoney, monthSummary, todayStr, updateQuickAdds, visibleQuickAdds,
   daysInMonth, weekTotals, salaryForMonth, receivedFor, setCurrency, currencySymbol,
   periodStart, periodEnd, periodOf, periodLabel, periodName, periodShort, periodLength, weekOfDate, weekLabel,
-  changeStartDay, validStartDay, recordLabel, weekSummary, weekPlan, periodSurplus, totalSurplus,
+  changeStartDay, validStartDay, recordLabel, weekSummary, weekPlan, periodSurplus, totalSurplus, nextSurplus,
 } from '../js/calc.js';
 import { normalize } from '../js/store.js';
 
@@ -401,9 +401,9 @@ test('al cerrar el periodo, el excedente se guarda y pasa al siguiente', () => {
   s.purchases = [{ id: 'a', name: 'x', amount: 37000, categoryId: 'c1', date: '2026-12-05' }];
   const out = closeMonth(s, '2027-01-02', new Date(2027, 0, 2));
   assert.equal(out.history.at(-1).surplus, 59667 - 37000);
-  assert.equal(out.surplus, 1000 + 22667);
-  assert.equal(totalSurplus(out, '2027-01-02'), 23667);
-  assert.equal(normalize({ ...out, version: 5 }).surplus, 23667);
+  assert.equal(out.surplus, 22667); // los 10 € del periodo anterior caducan
+  assert.equal(totalSurplus(out, '2027-01-02'), 22667);
+  assert.equal(normalize({ ...out, version: 5 }).surplus, 22667);
   assert.equal(normalize({ version: 4, month: '2026-11' }).surplus, 0); // datos viejos empiezan en 0
 });
 
@@ -414,4 +414,13 @@ test('semana con periodo que empieza el 25', () => {
   const last = weekSummary(s, '2026-12-24');
   assert.deepEqual([last.week, last.from, last.to, last.daysLeft], [5, '2026-12-23', '2026-12-24', 1]);
   assert.equal(weekSummary(s, '2026-11-20').week, 1); // antes del periodo: semana 1
+});
+
+test('el excedente dura solo un periodo; la deuda no caduca', () => {
+  assert.equal(nextSurplus(10000, 3000), 3000); // lo que traía caduca, pasa lo nuevo
+  assert.equal(nextSurplus(10000, -8000), 0); // me pasé 80: lo cubre lo que traía, el resto caduca
+  assert.equal(nextSurplus(10000, -15000), -5000); // me pasé más de lo que traía: queda deuda
+  assert.equal(nextSurplus(-5000, 8000), 3000); // la deuda se paga primero
+  assert.equal(nextSurplus(-5000, -1000), -6000);
+  assert.equal(nextSurplus(undefined, 2500), 2500);
 });

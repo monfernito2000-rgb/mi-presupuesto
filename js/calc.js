@@ -469,8 +469,20 @@ export function closeMonth(state, today, now = new Date()) {
     month: todayPeriod > next ? todayPeriod : next,
     purchases: state.purchases.filter((p) => p.date > record.end),
     history,
-    surplus: (Number.isInteger(state.surplus) ? state.surplus : 0) + record.surplus,
+    surplus: nextSurplus(state.surplus, record.surplus),
   };
+}
+
+/**
+ * Excedente que pasa al periodo siguiente al cerrar uno. Lo que sobra en un periodo dura solo el siguiente:
+ * - Si lo que traía era positivo, se usa primero para cubrir lo que me pasé; lo que no usé caduca.
+ *   Pasa solo lo que sobró en este periodo (o la deuda, si me pasé más de lo que traía).
+ * - Si traía deuda (negativo), no caduca: lo que sobre en este periodo primero la paga.
+ */
+export function nextSurplus(carried, periodSurplus) {
+  const c = Number.isInteger(carried) ? carried : 0;
+  if (c < 0) return c + periodSurplus;
+  return periodSurplus >= 0 ? periodSurplus : Math.min(0, c + periodSurplus);
 }
 
 /** Día de inicio con que se cerró un periodo guardado (los cierres viejos no lo tienen: mes calendario). */
